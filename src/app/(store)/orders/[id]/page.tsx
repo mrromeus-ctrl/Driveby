@@ -89,6 +89,12 @@ export default async function OrderPage({ params, searchParams }: Props) {
         label={order.shippingMethod ? `${t.cart.shipping} · ${order.shippingMethod.name}` : t.cart.shipping}
         amount={order.shippingFee > 0 ? formatMoney(order.shippingFee, money, "full") : t.checkout.free}
       />
+      {order.rewards && order.rewards.discount > 0 && (
+        <ReceiptLine
+          label={`${t.account.discountLine} · ${t.account.points(order.rewards.pointsRedeemed)}`}
+          amount={`−${formatMoney(order.rewards.discount, money, "full")}`}
+        />
+      )}
       <ReceiptRule />
       <ReceiptLine label={t.cart.total} amount={formatMoney(order.total, money, "full")} strong />
     </Receipt>

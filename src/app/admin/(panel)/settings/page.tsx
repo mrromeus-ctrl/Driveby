@@ -6,6 +6,7 @@ import {
   DeliveryPanel,
   DemoPanel,
   PoliciesPanel,
+  RewardsPanel,
   SocialPanel,
   StorePanel,
 } from "@/components/admin/SettingsForms";
@@ -21,6 +22,7 @@ const SECTIONS = [
   { id: "contact", label: "Contact and WhatsApp" },
   { id: "checkout", label: "Checkout and payment" },
   { id: "delivery", label: "Delivery" },
+  { id: "rewards", label: "Accounts and rewards" },
   { id: "pages", label: "Pages" },
   { id: "social", label: "Social links" },
   { id: "demo", label: "Demo content" },
@@ -57,6 +59,7 @@ export default async function SettingsPage() {
             <ContactPanel />
             <CheckoutPanel />
             <DeliveryPanel />
+            <RewardsPanel accountsAvailable={getBackend().kind === "supabase"} />
             <PoliciesPanel />
             <SocialPanel />
             <DemoPanel counts={counts} preview={admin.preview} />

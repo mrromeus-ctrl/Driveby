@@ -12,8 +12,8 @@ password or their approval.
 
 Halden is finished software. During setup, never change the app's code, migrations, security
 policies, `supabase/config.toml` or the setup scripts. Halden's `npm run setup` already creates the
-database, security rules, photo storage, `.env.local`, demo products, the admin account and turns
-off public sign-ups — never redo any of that by hand (no SQL editor, no hand-written `.env.local`).
+database, security rules, photo storage, `.env.local`, demo products, the admin account and allows
+customer sign-ups (for reward points) — never redo any of that by hand (no SQL editor, no hand-written `.env.local`).
 
 ## How to behave
 
@@ -179,7 +179,8 @@ Without it, the store can't be connected to Hostinger and later changes can't be
    "Install Halden into this project? The setup will create your store's database, security rules
    and photo storage; save the project's keys in a private file on this computer (`.env.local`,
    never uploaded); add the 30 demo products (you can remove them in one click later); create your
-   dashboard login; and turn off public sign-ups for this project." A yes approves exactly that.
+   dashboard login; and allow customer sign-ups for this project, so shoppers can create accounts for
+   reward points (they never get dashboard access)." A yes approves exactly that.
 
 ## C. The setup — run by the user in the Terminal
 
@@ -200,7 +201,7 @@ The setup asks questions and a hidden password, which only the user's Terminal c
      - **Your email** — the email for their store's dashboard login.
      - **Password**, then **Repeat the password** — at least 10 characters. Nothing appears while
        typing; that's normal. Keep it in a password manager, and don't send it here.
-     - **Turn them off? (recommended)** — press Enter.
+     - **Allow them? (recommended)** (customer sign-ups) — press Enter.
    - It ends with **Done.** Reply "done" here. If a line starting with **✗** appears instead, copy
      that line here (it never contains keys).
    - No Terminal button? Use the computer's own terminal (macOS: **Terminal** in Applications →
@@ -213,9 +214,9 @@ The setup asks questions and a hidden password, which only the user's Terminal c
 
 1. `.env.local` has all 3 names; its `SUPABASE_URL` is `https://<ref>.supabase.co` for the
    confirmed ref.
-2. `npm run db:check` → "All 17 checks passed." This proves the database, photo storage, an admin
-   account, the security rules (what shoppers and signed-in strangers can't do) and that sign-ups
-   are off.
+2. `npm run db:check` → "All 20 checks passed." This proves the database, photo storage, an admin
+   account and the security rules (what shoppers, signed-in strangers and customers can't do,
+   including changing their own reward points).
 3. `npm run build`, then `npm run privacy:check` — the same build Hostinger runs, and no key in any
    file a browser receives.
 4. Start the preview in the background: `npm run dev`. When it says Ready, check that
@@ -326,9 +327,9 @@ Fix only what failed, then run `npm run db:check` again:
   again (with B3's flags).
 - "no admin yet" → they run `npm run admin:create -- <their email>` in the Terminal (Windows:
   `node scripts/create-admin.mjs <their email>`).
-- "public sign-ups are off" failed → run `SB config push --project-ref <ref> --yes` (what the setup's
-  last step does); if that fails, they turn off **Allow new users to sign up** in Supabase →
-  Authentication → Sign In / Providers.
+- Customers can't sign up on the store → run `SB config push --project-ref <ref> --yes` (what the
+  setup's last step does) with their approval; if that fails, they turn on **Allow new users to sign
+  up** and turn off **Confirm email** in Supabase → Authentication → Sign In / Providers.
 - Any shopper or stranger check failed, or a network error → stop and report it. Never loosen or
   rewrite a security rule.
 

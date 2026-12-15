@@ -4,6 +4,7 @@ import { CheckoutForm } from "@/components/store/CheckoutForm";
 import { DemoNotice } from "@/components/store/Demo";
 import { Container } from "@/components/store/HomeSections";
 import { getDictionary } from "@/lib/i18n";
+import { currentCustomer, customerApiFor } from "@/server/customer";
 import { publicDemoMode } from "@/server/env";
 import { issueFormToken } from "@/server/form-token";
 import { getStorefront } from "@/server/storefront";
@@ -25,7 +26,11 @@ export default async function CheckoutPage() {
         </div>
       )}
       {publicDemoMode() && <AdoptHandedOffCart />}
-      <CheckoutForm formToken={await issueFormToken()} />
+      <CheckoutForm
+        formToken={await issueFormToken()}
+        accounts={customerApiFor(settings) !== null}
+        customer={await currentCustomer(settings)}
+      />
     </Container>
   );
 }

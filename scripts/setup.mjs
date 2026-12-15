@@ -10,7 +10,7 @@
  *   2. writes the project's address and keys to .env.local
  *   3. adds the 30 demo products (optional)
  *   4. creates your admin account
- *   5. turns off public sign-ups (the shop has no customer accounts)
+ *   5. allows customer sign-ups (accounts for reward points; no dashboard access)
  *
  * Every step is safe to run again. Keys are written to .env.local and never
  * shown on screen. Options (for scripting):
@@ -135,11 +135,11 @@ if (flag("--no-admin")) {
 
 /* --------------------------------------------------------------- 5. sign-ups */
 
-step(5, "Public sign-ups (the shop has no customer accounts; only admins you create can sign in).");
-if (await confirm("   Turn them off? (recommended)", true)) {
+step(5, "Customer sign-ups (shoppers' accounts for reward points; they never get dashboard access).");
+if (await confirm("   Allow them? (recommended)", true)) {
   const result = await supabase(["config", "push", "--project-ref", ref, "--yes"], { capture: true });
-  if (result.code === 0) console.log("   ✓ Public sign-ups are off.");
-  else console.log("   ! Could not change it automatically. In Supabase → Authentication → Sign In / Providers, turn off “Allow new users to sign up”.");
+  if (result.code === 0) console.log("   ✓ Customers can create accounts.");
+  else console.log("   ! Could not change it automatically. In Supabase → Authentication → Sign In / Providers, turn on “Allow new users to sign up” and turn off “Confirm email”.");
 }
 
 console.log(`

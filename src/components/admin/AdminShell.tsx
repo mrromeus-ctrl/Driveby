@@ -12,6 +12,7 @@ import {
   Package,
   ReceiptText,
   Settings,
+  UsersRound,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -33,6 +34,7 @@ type Props = {
 const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/admin/orders", label: "Orders", icon: ReceiptText },
+  { href: "/admin/customers", label: "Customers", icon: UsersRound },
   { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
   { href: "/admin/collections", label: "Collections", icon: Layers },

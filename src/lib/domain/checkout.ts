@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_CART_LINES, MAX_LINE_QUANTITY, type CartQuote } from "./cart";
 import { foldDigits } from "./phone";
+import type { Redemption } from "./rewards";
 import { enabledCheckoutMethods, type CheckoutMethod, type StoreSettings } from "./settings";
 import type { Order, OrderEvent, OrderItem } from "./types";
 
@@ -40,6 +41,8 @@ export const checkoutSchema = z.object({
   postalCode: field(20),
   country: field(60),
   note: field(500),
+  /** Signed-in shoppers only: spend points on this order. */
+  usePoints: z.boolean().default(false),
   lines: z
     .array(
       z.object({
@@ -123,8 +126,14 @@ export function buildOrder(
   quote: CartQuote,
   settings: StoreSettings,
   now: Date,
-  options: { whatsappConfigured: boolean },
+  options: {
+    whatsappConfigured: boolean;
+    /** The signed-in shopper placing it, the points they use and will earn. */
+    rewards?: { customerId: string; redemption: Redemption; pointsToEarn: number } | null;
+  },
 ): NewOrder {
+  const rewards = options.rewards ?? null;
+  const discount = rewards ? Math.min(rewards.redemption.discount, quote.subtotal) : 0;
   const shipping = quote.shipping;
   const isWhatsApp = input.method === "whatsapp";
 
@@ -163,7 +172,7 @@ export function buildOrder(
     items,
     subtotal: quote.subtotal,
     shippingFee: shipping?.fee ?? 0,
-    total: quote.total,
+    total: Math.max(0, Math.round((quote.total - discount) * 100) / 100),
     shippingMethod: shipping ? { id: shipping.method.id, name: shipping.method.name } : null,
     customer: { name: input.name, phone: input.phone, email: input.email },
     address: shipping?.method.requiresAddress
@@ -178,6 +187,15 @@ export function buildOrder(
     customerNote: input.note,
     internalNote: "",
     stockReserved: false,
+    rewards: rewards
+      ? {
+          customerId: rewards.customerId,
+          pointsRedeemed: discount > 0 ? rewards.redemption.points : 0,
+          discount,
+          pointsToEarn: rewards.pointsToEarn,
+          credited: false,
+        }
+      : null,
     events: [created],
   };
 }

@@ -1,3 +1,5 @@
+import type { OrderRewards } from "./rewards";
+
 /**
  * ===========================================================================
  *  STORE DOMAIN MODEL
@@ -198,6 +200,8 @@ export type Order = {
   internalNote: string;
   /** Whether confirming this order took units out of stock. */
   stockReserved: boolean;
+  /** Points used and earned, for orders placed while signed in. */
+  rewards?: OrderRewards | null;
   events: OrderEvent[];
   createdAt: string;
   updatedAt: string;

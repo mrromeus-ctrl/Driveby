@@ -400,7 +400,7 @@ export async function deleteOrderAction(id: string): Promise<ActionResult> {
 
 /* -------------------------------------------------------------- settings */
 
-const sectionSchema = z.enum(["store", "contact", "social", "checkout", "shipping", "theme", "homepage", "policies"]);
+const sectionSchema = z.enum(["store", "contact", "social", "checkout", "shipping", "theme", "homepage", "policies", "rewards"]);
 type SettingsSection = z.infer<typeof sectionSchema>;
 
 /** Saves one section of the settings, validating the document as a whole. */

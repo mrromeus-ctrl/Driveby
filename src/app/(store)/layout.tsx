@@ -12,6 +12,7 @@ import { visibleCategories, visibleCollections } from "@/lib/domain/catalog-quer
 import { directionOf, getDictionary } from "@/lib/i18n";
 import { publicConfigOf } from "@/lib/public-config";
 import { themeStyle } from "@/lib/theme";
+import { customerApiFor } from "@/server/customer";
 import { publicDemoMode } from "@/server/env";
 import { siteOrigin } from "@/server/request";
 import { getStorefront } from "@/server/storefront";
@@ -90,7 +91,13 @@ export default async function StoreLayout({ children }: { children: ReactNode })
           </a>
           {publicDemoMode() && <DemoBar storeName={settings.store.name} t={t} />}
           <AnnouncementBar settings={settings} />
-          <Header settings={settings} categories={categories} collections={collections} t={t} />
+          <Header
+            settings={settings}
+            categories={categories}
+            collections={collections}
+            t={t}
+            accounts={customerApiFor(settings) !== null}
+          />
           <main id="main" className="flex-1">
             {children}
           </main>

@@ -58,6 +58,7 @@ export function sampleOrders(catalog: CatalogData, settings: StoreSettings, now:
     const input: CheckoutInput = {
       method: spec.method,
       shippingMethodId: shipping?.id ?? "",
+      usePoints: false,
       name: spec.name,
       phone,
       email: `${spec.name.split(" ")[0].toLowerCase()}@example.com`,

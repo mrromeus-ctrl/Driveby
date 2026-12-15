@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, Landmark, Lock } from "lucide-react";
+import { Banknote, Gift, Landmark, Lock } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import { clearCart, useCartLines } from "@/lib/cart/store";
 import { useCartQuote } from "@/lib/cart/useCartQuote";
 import type { CartQuote } from "@/lib/domain/cart";
 import type { CheckoutErrors } from "@/lib/domain/checkout";
+import { bestRedemption, pointsToEarn, type Customer } from "@/lib/domain/rewards";
 import type { CheckoutMethod } from "@/lib/domain/settings";
 import { placeOrderAction } from "@/server/actions/storefront";
 import { CartLines } from "./CartLines";
@@ -39,14 +40,27 @@ const EMPTY: Fields = { name: "", phone: "", email: "", line1: "", city: "", reg
 /** A little over the server's minimum (src/server/form-token.ts). */
 const MIN_FILL_WAIT_MS = 2700;
 
-export function CheckoutForm({ formToken }: { formToken: string }) {
+export function CheckoutForm({
+  formToken,
+  accounts = false,
+  customer = null,
+}: {
+  formToken: string;
+  /** Whether shoppers can log in here (to earn and use points). */
+  accounts?: boolean;
+  /** The signed-in shopper, if any. */
+  customer?: Customer | null;
+}) {
   const { t, money, config } = useStore();
   const router = useRouter();
   const { lines, hydrated } = useCartLines();
   const methods = config.checkoutMethods;
   const [method, setMethod] = useState<CheckoutMethod | null>(methods[0] ?? null);
   const [shippingId, setShippingId] = useState<string | null>(config.shippingMethods[0]?.id ?? null);
-  const [fields, setFields] = useState<Fields>(EMPTY);
+  const [fields, setFields] = useState<Fields>(() =>
+    customer ? { ...EMPTY, name: customer.name, email: customer.email } : EMPTY,
+  );
+  const [usePoints, setUsePoints] = useState(false);
   const [errors, setErrors] = useState<CheckoutErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -60,6 +74,11 @@ export function CheckoutForm({ formToken }: { formToken: string }) {
   }, []);
 
   const shipping = config.shippingMethods.find((candidate) => candidate.id === shippingId) ?? null;
+  const rewards = config.rewards;
+  const redemption =
+    customer && quote ? bestRedemption(customer.points, quote.subtotal, rewards) : { points: 0, discount: 0 };
+  const discount = usePoints ? redemption.discount : 0;
+  const earns = customer && quote ? pointsToEarn(quote.subtotal, discount, rewards) : 0;
   const set = (key: keyof Fields) => (event: { target: { value: string } }) => {
     setFields((current) => ({ ...current, [key]: event.target.value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
@@ -100,6 +119,7 @@ export function CheckoutForm({ formToken }: { formToken: string }) {
         method,
         shippingMethodId: shippingId ?? "",
         lines,
+        usePoints: Boolean(customer) && usePoints && redemption.points > 0,
         formToken,
         company: String(form.get("company") ?? ""),
       });
@@ -115,6 +135,8 @@ export function CheckoutForm({ formToken }: { formToken: string }) {
           ? t.checkout.rateLimited
           : result.message === "cart_changed"
             ? t.checkout.cartChanged
+            : result.message === "points_changed"
+              ? t.account.pointsChanged
             : result.message === "failed"
               ? t.checkout.failed
               : null,
@@ -141,6 +163,40 @@ export function CheckoutForm({ formToken }: { formToken: string }) {
         {notice && (
           <p role="alert" className="rounded-[var(--radius-control)] bg-warning-soft px-4 py-3 text-sm font-medium text-warning">
             {notice}
+          </p>
+        )}
+
+        {rewards.enabled && customer && (
+          <div className="rounded-card border border-line bg-canvas p-4 text-sm" data-testid="checkout-points">
+            <p className="flex items-center gap-2 font-semibold">
+              <Gift size={17} strokeWidth={1.8} /> {t.account.checkoutSignedIn(customer.name || customer.email)}
+            </p>
+            <p className="mt-1 text-ink-2">{t.account.pointsAvailable(customer.points)}</p>
+            {redemption.points > 0 && (
+              <label className="mt-3 flex cursor-pointer items-center gap-3 font-medium">
+                <input
+                  type="checkbox"
+                  checked={usePoints}
+                  onChange={(event) => setUsePoints(event.target.checked)}
+                  className="size-4 accent-[var(--accent)]"
+                  data-testid="use-points"
+                />
+                {t.account.usePoints(redemption.points, money(redemption.discount, "full"))}
+              </label>
+            )}
+            {earns > 0 && <p className="mt-2 text-ink-2">{t.account.willEarn(earns)}</p>}
+          </div>
+        )}
+        {rewards.enabled && accounts && !customer && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-card border border-line bg-canvas p-4 text-sm text-ink-2">
+            <Gift size={17} strokeWidth={1.8} className="text-ink" />
+            <span className="flex-1">{t.account.checkoutGuest}</span>
+            <Link href="/account/login?next=/checkout" className="font-semibold text-ink underline underline-offset-4">
+              {t.account.logIn}
+            </Link>
+            <Link href="/account/signup?next=/checkout" className="font-semibold text-ink underline underline-offset-4">
+              {t.account.signUpTitle}
+            </Link>
           </p>
         )}
 
@@ -291,8 +347,11 @@ export function CheckoutForm({ formToken }: { formToken: string }) {
               label={shipping ? `${t.cart.shipping} · ${shipping.name}` : t.cart.shipping}
               amount={quote.shipping ? (quote.shipping.fee > 0 ? money(quote.shipping.fee, "full") : t.checkout.free) : "—"}
             />
+            {discount > 0 && (
+              <ReceiptLine label={t.account.discountLine} amount={`−${money(discount, "full")}`} />
+            )}
             <ReceiptRule />
-            <ReceiptLine label={t.cart.total} amount={money(quote.total, "full")} strong />
+            <ReceiptLine label={t.cart.total} amount={money(Math.max(0, quote.total - discount), "full")} strong />
           </div>
         </Receipt>
 

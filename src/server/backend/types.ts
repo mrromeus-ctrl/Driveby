@@ -1,5 +1,6 @@
 import type { GroupingInput } from "@/lib/domain/admin-schemas";
 import type { NewOrder } from "@/lib/domain/checkout";
+import type { Customer, RewardEvent } from "@/lib/domain/rewards";
 import type { StoreSettings } from "@/lib/domain/settings";
 import type {
   CatalogData,
@@ -110,6 +111,9 @@ export interface AdminApi {
   removeDemoContent(): Promise<{ products: number; categories: number; collections: number }>;
 
   changePassword(currentPassword: string, newPassword: string): Promise<void>;
+
+  /** Shopper accounts and their points, newest first; absent without accounts. */
+  listCustomers?(filter: { search?: string; limit: number; offset: number }): Promise<{ customers: CustomerSummary[]; total: number }>;
 }
 
 export type SetupState =
@@ -129,10 +133,43 @@ export interface AuthApi {
   createOwner(email: string, password: string): Promise<void>;
 }
 
+/** A past order, as its customer sees it in their account. */
+export type CustomerOrder = Pick<
+  Order,
+  "id" | "number" | "status" | "currency" | "total" | "createdAt" | "rewards"
+> & { itemCount: number };
+
+export type CustomerSignUpResult =
+  | { ok: true; needsConfirmation: boolean }
+  | { ok: false; reason: "exists" | "weak-password" | "closed" | "unavailable" };
+
+/**
+ * Shopper accounts. Only the Supabase backend has them; without it the
+ * storefront simply offers no sign-up. Every method works from the current
+ * request's session cookies, and the database's row-level security limits a
+ * shopper to their own account and history.
+ */
+export interface CustomerApi {
+  /** The signed-in shopper, creating their account row on first visit. */
+  current(): Promise<Customer | null>;
+  signUp(input: { email: string; password: string; name: string; bonus: number }): Promise<CustomerSignUpResult>;
+  signIn(email: string, password: string): Promise<{ ok: true } | { ok: false; reason: "invalid" | "unconfirmed" | "unavailable" }>;
+  signOut(): Promise<void>;
+  /** A shopper's points history, newest first. */
+  history(customerId: string, limit: number): Promise<RewardEvent[]>;
+  /** The current shopper's orders, newest first (read on the server only). */
+  orders(customerId: string, limit: number): Promise<CustomerOrder[]>;
+}
+
+/** A shopper account, as the dashboard lists it. */
+export type CustomerSummary = Customer & { createdAt: string };
+
 export interface Backend {
   readonly kind: "local" | "supabase";
   readonly public: PublicApi;
   readonly auth: AuthApi;
+  /** Shopper accounts; absent when the backend has none. */
+  readonly customers?: CustomerApi;
   admin(user: AdminUser): Promise<AdminApi>;
 }
 

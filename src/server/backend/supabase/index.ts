@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { ORDER_STATUSES } from "@/lib/domain/orders";
+import type { Customer, RewardEvent } from "@/lib/domain/rewards";
 import { parseSettings } from "@/lib/domain/settings";
 import type { Grouping, OrderStatus, Product } from "@/lib/domain/types";
 import { supabaseConfig, type SupabaseConfig } from "@/server/env";
@@ -12,6 +13,8 @@ import {
   type AdminUser,
   type AuthApi,
   type Backend,
+  type CustomerApi,
+  type CustomerOrder,
   type GroupingKind,
   type PublicApi,
 } from "../types";
@@ -395,6 +398,149 @@ function adminApi(config: SupabaseConfig, client: SupabaseClient, user: AdminUse
       const { error } = await client.auth.updateUser({ password: newPassword });
       if (error) throw new Error(error.message);
     },
+
+    async listCustomers({ search, limit, offset }) {
+      let query = client
+        .from("customers")
+        .select("user_id, email, name, points, created_at", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+      const term = search?.trim().replace(/[%*,()"\\]/g, " ").trim() ?? "";
+      if (term) query = query.or(`email.ilike.*${term}*,name.ilike.*${term}*`);
+      const { data, error, count } = await query;
+      if (error) fail(error, "Loading customers");
+      return {
+        customers: (data ?? []).map((row) => ({ ...toCustomer(row), createdAt: String(row.created_at) })),
+        total: count ?? 0,
+      };
+    },
+  };
+}
+
+/* ---------------------------------------------------------- customers */
+
+function toCustomer(row: Record<string, unknown>): Customer {
+  return {
+    id: String(row.user_id),
+    email: typeof row.email === "string" ? row.email : "",
+    name: typeof row.name === "string" ? row.name : "",
+    points: Number(row.points ?? 0),
+  };
+}
+
+const CUSTOMER_COLUMNS = "user_id, email, name, points";
+
+function customerApi(config: SupabaseConfig): CustomerApi {
+  return {
+    async current() {
+      const client = await sessionClient(config);
+      const { data, error } = await client.auth.getUser();
+      if (error || !data.user) return null;
+      const user = data.user;
+      const read = () => client.from("customers").select(CUSTOMER_COLUMNS).eq("user_id", user.id).maybeSingle();
+      let { data: row } = await read();
+      if (!row) {
+        // Someone who signed in without signing up here (the owner, say):
+        // they get an account, without the sign-up bonus.
+        const name = typeof user.user_metadata?.name === "string" ? user.user_metadata.name : "";
+        const created = await serviceClient(config).rpc("create_customer", {
+          p_user_id: user.id,
+          p_email: user.email ?? "",
+          p_name: name,
+          p_bonus: 0,
+        });
+        if (created.error) fail(created.error, "Creating the account");
+        ({ data: row } = await read());
+      }
+      return row ? toCustomer(row) : null;
+    },
+
+    async signUp({ email, password, name, bonus }) {
+      const client = await sessionClient(config);
+      const { data, error } = await client.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { data: { name } },
+      });
+      if (error) {
+        const code = "code" in error ? String(error.code ?? "") : "";
+        if (code === "user_already_exists" || code === "email_exists" || /already registered/i.test(error.message)) {
+          return { ok: false, reason: "exists" };
+        }
+        if (code === "weak_password") return { ok: false, reason: "weak-password" };
+        if (code === "signup_disabled" || /signups? not allowed/i.test(error.message)) return { ok: false, reason: "closed" };
+        return { ok: false, reason: "unavailable" };
+      }
+      // With email confirmation on, an address already in use comes back as
+      // a user with no identities instead of an error.
+      if (!data.user || data.user.identities?.length === 0) return { ok: false, reason: "exists" };
+      const created = await serviceClient(config).rpc("create_customer", {
+        p_user_id: data.user.id,
+        p_email: data.user.email ?? email,
+        p_name: name,
+        p_bonus: bonus,
+      });
+      if (created.error) console.error("[accounts] the new account row could not be created:", created.error.message);
+      return { ok: true, needsConfirmation: !data.session };
+    },
+
+    async signIn(email, password) {
+      const client = await sessionClient(config);
+      const { error } = await client.auth.signInWithPassword({ email: email.trim(), password });
+      if (!error) return { ok: true };
+      const code = "code" in error ? String(error.code ?? "") : "";
+      if (code === "email_not_confirmed") return { ok: false, reason: "unconfirmed" };
+      return { ok: false, reason: error.status && error.status >= 500 ? "unavailable" : "invalid" };
+    },
+
+    async signOut() {
+      await (await sessionClient(config)).auth.signOut();
+    },
+
+    async history(customerId, limit) {
+      const client = await sessionClient(config);
+      const { data, error } = await client
+        .from("reward_events")
+        .select("id, kind, points, order_number, created_at")
+        .eq("user_id", customerId)
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (error) fail(error, "Loading your points");
+      return (data ?? []).map(
+        (row): RewardEvent => ({
+          id: String(row.id),
+          kind: row.kind as RewardEvent["kind"],
+          points: Number(row.points),
+          orderNumber: row.order_number === null ? null : Number(row.order_number),
+          createdAt: String(row.created_at),
+        }),
+      );
+    },
+
+    async orders(customerId, limit) {
+      // Orders hold the owner's private note, so shoppers never query them
+      // directly: the server reads them, for the verified account only.
+      const { data, error } = await serviceClient(config)
+        .from("orders")
+        .select(ORDER_COLUMNS)
+        .eq("customer_id", customerId)
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (error) fail(error, "Loading your orders");
+      return (data ?? []).map((row): CustomerOrder => {
+        const order = toOrder(row);
+        return {
+          id: order.id,
+          number: order.number,
+          status: order.status,
+          currency: order.currency,
+          total: order.total,
+          createdAt: order.createdAt,
+          rewards: order.rewards,
+          itemCount: order.items.reduce((sum, item) => sum + item.quantity, 0),
+        };
+      });
+    },
   };
 }
 
@@ -466,6 +612,7 @@ export function createSupabaseBackend(): Backend {
     kind: "supabase",
     public: publicApi(config),
     auth: authApi(config),
+    customers: customerApi(config),
     async admin(user) {
       return adminApi(config, await sessionClient(config), user);
     },

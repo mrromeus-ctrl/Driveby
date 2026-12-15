@@ -3,12 +3,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { backendKind, supabaseConfig } from "@/server/env";
 
 /**
- * Keeps the dashboard's Supabase session fresh.
+ * Keeps the Supabase session fresh — the owner's in the dashboard, and a
+ * shopper's on their account pages and at checkout.
  *
  * Supabase sign-ins use short-lived access tokens. Server Components cannot
  * write cookies, so a token that expires mid-visit has to be refreshed here,
  * before the page renders, and the new cookies written onto the response.
- * The storefront has no session and is not routed through this at all.
+ * The rest of the storefront needs no session and is not routed through this.
  *
  * With the local backend this does nothing: its session cookie does not
  * expire mid-visit.
@@ -39,5 +40,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/api/admin/:path*"],
+  matcher: ["/admin/:path*", "/api/admin/:path*", "/account/:path*", "/checkout"],
 };

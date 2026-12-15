@@ -1,6 +1,7 @@
 import type { CheckoutMethod, ShippingMethod, StoreSettings } from "@/lib/domain/settings";
 import { enabledCheckoutMethods, isWhatsAppConfigured, moneyFormatOf } from "@/lib/domain/settings";
 import type { MoneyFormat } from "@/lib/domain/money";
+import type { RewardsSettings } from "@/lib/domain/rewards";
 import type { Language } from "@/lib/i18n/languages";
 
 /**
@@ -16,6 +17,8 @@ export type PublicConfig = {
   checkoutMethods: CheckoutMethod[];
   shippingMethods: ShippingMethod[];
   freeShippingThreshold: number | null;
+  /** The reward rates, for showing points at checkout. */
+  rewards: RewardsSettings;
 };
 
 export function publicConfigOf(settings: StoreSettings): PublicConfig {
@@ -30,5 +33,6 @@ export function publicConfigOf(settings: StoreSettings): PublicConfig {
     checkoutMethods: enabledCheckoutMethods(settings),
     shippingMethods: settings.shipping.methods,
     freeShippingThreshold: settings.shipping.freeShippingThreshold,
+    rewards: settings.rewards,
   };
 }

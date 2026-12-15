@@ -53,7 +53,7 @@ Open <http://localhost:3000> — that's the Halden demo store. Nothing to config
    npm run setup
    ```
 
-   It prepares the database, saves your project's three keys in a file called `.env.local`, adds the 30 demo products, creates your admin account and turns off public sign-ups. Keys are never shown on screen, and you can run it again at any time.
+   It prepares the database, saves your project's three keys in a file called `.env.local`, adds the 30 demo products, creates your admin account and allows customer sign-ups (shoppers' accounts for reward points — they never get dashboard access). Keys are never shown on screen, and you can run it again at any time.
 
 4. Stop `npm run dev` (Ctrl+C), start it again, and sign in at <http://localhost:3000/admin>.
 
@@ -257,7 +257,7 @@ src/
   proxy.ts             keeps Supabase sessions fresh on dashboard requests
 supabase/
   migrations/          tables, row-level security, storage, atomic functions
-  config.toml          the CLI settings `npm run setup` pushes (sign-ups off)
+  config.toml          the CLI settings `npm run setup` pushes (customer sign-ups on)
 scripts/               setup, migrations, demo data, admin account, privacy check
 tests/e2e/             end-to-end tests (Playwright)
 ```
@@ -269,10 +269,10 @@ tests/e2e/             end-to-end tests (Playwright)
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Development server on <http://localhost:3000> |
-| `npm run setup` | Connects a Supabase project: database, keys, demo products, admin, sign-ups off |
+| `npm run setup` | Connects a Supabase project: database, keys, demo products, admin, customer sign-ups |
 | `npm run db:migrate` | Applies the database migrations to the project in `.env.local` |
 | `npm run db:seed` | Adds or restores the demo products (`-- --settings` also restores the demo settings, `-- --remove` removes them) |
-| `npm run db:check` | Checks the project's security from the outside (17 checks; changes nothing) |
+| `npm run db:check` | Checks the project's security from the outside (20 checks; changes nothing) |
 | `npm run admin:create -- you@example.com` | Creates an admin account, or resets its password |
 | `npm run demo:reset` | Local store: back to a fresh demo store (old data kept in `.data-backups/`) |
 | `npm run build` / `npm start` | Production build / serve it |

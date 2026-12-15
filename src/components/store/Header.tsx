@@ -1,3 +1,4 @@
+import { UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { StoreSettings } from "@/lib/domain/settings";
@@ -51,11 +52,14 @@ export function Header({
   categories,
   collections,
   t,
+  accounts = false,
 }: {
   settings: StoreSettings;
   categories: Category[];
   collections: Collection[];
   t: Dictionary;
+  /** Whether shoppers can sign up and log in (Settings → Customer accounts). */
+  accounts?: boolean;
 }) {
   const navCategories = categories.slice(0, 5);
   const primary = [
@@ -99,6 +103,17 @@ export function Header({
         </nav>
         <div className="flex items-center justify-end gap-0.5">
           <SearchButton />
+          {accounts && (
+            <Link
+              href="/account"
+              className="grid size-11 place-items-center rounded-full hover:bg-canvas"
+              aria-label={t.account.link}
+              title={t.account.link}
+              data-testid="account-link"
+            >
+              <UserRound size={20} strokeWidth={1.8} />
+            </Link>
+          )}
           <CartButton />
         </div>
       </div>

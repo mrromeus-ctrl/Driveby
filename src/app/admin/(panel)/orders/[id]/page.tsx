@@ -119,10 +119,25 @@ export default async function OrderDetailPage({ params }: Props) {
                 <dt className="text-ink-2">Delivery{order.shippingMethod ? ` · ${order.shippingMethod.name}` : ""}</dt>
                 <dd className="font-mono">{order.shippingFee > 0 ? formatMoney(order.shippingFee, money, "full") : "Free"}</dd>
               </div>
+              {order.rewards && order.rewards.discount > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-ink-2">Reward points · {order.rewards.pointsRedeemed} used</dt>
+                  <dd className="font-mono">−{formatMoney(order.rewards.discount, money, "full")}</dd>
+                </div>
+              )}
               <div className="flex justify-between pt-1 text-base font-semibold">
                 <dt>Total</dt>
                 <dd className="font-mono">{formatMoney(order.total, money, "full")}</dd>
               </div>
+              {order.rewards && order.rewards.pointsToEarn > 0 && (
+                <p className="pt-2 text-xs text-ink-3" data-testid="order-points">
+                  {order.rewards.credited
+                    ? `${order.rewards.pointsToEarn} reward points were added to the customer's account.`
+                    : order.status === "cancelled" || order.status === "discarded"
+                      ? "This order earns no reward points while it's cancelled."
+                      : `Placed from a customer account: ${order.rewards.pointsToEarn} reward points are added when you mark it Completed.`}
+                </p>
+              )}
             </dl>
           </Panel>
 

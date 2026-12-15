@@ -2,6 +2,7 @@ import { z } from "zod";
 import { LANGUAGES, intlLocaleOf } from "@/lib/i18n/languages";
 import { isSupportedCurrency, type MoneyFormat } from "./money";
 import { isValidWhatsAppNumber, normalizePhone } from "./phone";
+import { rewardsSettingsSchema } from "./rewards";
 
 /**
  * ===========================================================================
@@ -288,6 +289,9 @@ export const settingsSchema = z.object({
       sections: z.array(homepageSectionSchema).max(16).default(DEFAULT_SECTIONS),
     })
     .prefault({}),
+
+  /** Customer accounts and reward points (see ./rewards.ts). */
+  rewards: rewardsSettingsSchema,
 
   policies: z
     .object({

@@ -741,3 +741,130 @@ export function AccountPanel({ email, backend }: { email: string; backend: "loca
     </Panel>
   );
 }
+
+/* ---------------------------------------------------------------- rewards */
+
+type RewardsDraft = {
+  accountsEnabled: boolean;
+  enabled: boolean;
+  pointsPerUnit: string;
+  signupBonus: string;
+  redeemPoints: string;
+  redeemValue: string;
+};
+
+const isWhole = (value: string, min: number) => /^\d+$/.test(value.trim()) && Number(value) >= min;
+
+export function RewardsPanel({ accountsAvailable }: { accountsAvailable: boolean }) {
+  const stored = useStoredSettings();
+  const currency = stored.store.currency;
+  const form = useSettingsDraft<RewardsDraft>({
+    read: (settings) => ({
+      accountsEnabled: settings.rewards.accountsEnabled,
+      enabled: settings.rewards.enabled,
+      pointsPerUnit: String(settings.rewards.pointsPerUnit),
+      signupBonus: String(settings.rewards.signupBonus),
+      redeemPoints: String(settings.rewards.redeemPoints),
+      redeemValue: String(settings.rewards.redeemValue),
+    }),
+    write: (draft) => ({
+      section: "rewards",
+      value: {
+        accountsEnabled: draft.accountsEnabled,
+        enabled: draft.enabled,
+        pointsPerUnit: Number(draft.pointsPerUnit),
+        signupBonus: Number(draft.signupBonus),
+        redeemPoints: Number(draft.redeemPoints),
+        redeemValue: amount(draft.redeemValue),
+      },
+    }),
+    validate: (draft) => {
+      const problems: Record<string, string> = {};
+      if (!isWhole(draft.pointsPerUnit, 0)) problems.pointsPerUnit = "Enter a whole number — 0 to stop earning";
+      if (!isWhole(draft.signupBonus, 0)) problems.signupBonus = "Enter a whole number — 0 for no bonus";
+      if (!isWhole(draft.redeemPoints, 1)) problems.redeemPoints = "Enter a whole number of points, at least 1";
+      if (!(isAmount(draft.redeemValue) && amount(draft.redeemValue) > 0)) problems.redeemValue = "Enter an amount above 0";
+      return problems;
+    },
+    saved: "Customer accounts and rewards saved",
+  });
+  const { draft, patch, errors } = form;
+
+  return (
+    <SettingsPanel
+      id="rewards"
+      title="Customer accounts and rewards"
+      description="Shoppers can create an account, earn points on their orders and spend them as money off at checkout. Guests can still order without an account."
+      dirty={form.dirty}
+      busy={form.busy}
+      onSave={form.save}
+      onReset={form.reset}
+      testId="settings-rewards"
+    >
+      <div className="space-y-6">
+        {!accountsAvailable && (
+          <Notice tone="info">Customer accounts need the store to be connected to Supabase, so they&apos;re off on this store.</Notice>
+        )}
+        <Toggle
+          checked={draft.accountsEnabled}
+          onChange={(value) => patch({ accountsEnabled: value })}
+          label="Customer accounts"
+          description="Adds an account icon to the header, with sign-up and log-in pages. Sign-ups must also be allowed in Supabase (Authentication → Sign In / Providers)."
+        />
+        <Toggle
+          checked={draft.enabled}
+          onChange={(value) => patch({ enabled: value })}
+          label="Reward points"
+          description="Signed-in shoppers earn points when you mark their order Completed, and can use them at checkout."
+        />
+        {draft.enabled && (
+          <div className="grid gap-5 md:grid-cols-2">
+            <TextField
+              label="Points earned per 1 spent"
+              inputMode="numeric"
+              value={draft.pointsPerUnit}
+              suffix={`per 1 ${currency}`}
+              error={errors.pointsPerUnit}
+              hint="Counted on the products, after any points discount — not on delivery."
+              onChange={(event) => patch({ pointsPerUnit: event.target.value })}
+            />
+            <TextField
+              label="Sign-up bonus"
+              inputMode="numeric"
+              value={draft.signupBonus}
+              suffix="points"
+              error={errors.signupBonus}
+              hint="Added once, when someone creates an account."
+              onChange={(event) => patch({ signupBonus: event.target.value })}
+            />
+            <TextField
+              label="Points needed for a reward"
+              inputMode="numeric"
+              value={draft.redeemPoints}
+              suffix="points"
+              error={errors.redeemPoints}
+              hint="Shoppers spend points in blocks of this size."
+              onChange={(event) => patch({ redeemPoints: event.target.value })}
+            />
+            <TextField
+              label="Each reward is worth"
+              inputMode="decimal"
+              value={draft.redeemValue}
+              suffix={currency}
+              error={errors.redeemValue}
+              hint="Money off the products. Points never pay for delivery."
+              onChange={(event) => patch({ redeemValue: event.target.value })}
+            />
+          </div>
+        )}
+        {draft.enabled && isWhole(draft.redeemPoints, 1) && isAmount(draft.redeemValue) && (
+          <p className="text-sm text-ink-2">
+            Example: a shopper with {Number(draft.redeemPoints) * 2} points can take{" "}
+            {(amount(draft.redeemValue) * 2).toFixed(2)} {currency} off their next order. Rate changes apply to new orders
+            only.
+          </p>
+        )}
+      </div>
+    </SettingsPanel>
+  );
+}

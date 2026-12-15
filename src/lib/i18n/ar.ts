@@ -14,6 +14,16 @@ function count(n: number, forms: Forms): string {
   return form.replace("{n}", String(n));
 }
 
+const points = (n: number) =>
+  count(n, {
+    zero: "لا نقاط",
+    one: "نقطة واحدة",
+    two: "نقطتان",
+    few: "{n} نقاط",
+    many: "{n} نقطة",
+    other: "{n} نقطة",
+  });
+
 const items = (n: number) =>
   count(n, {
     zero: "لا قطع",
@@ -306,6 +316,76 @@ export const ar: Dictionary = {
     checkout: "هذا متجر تجريبي: إتمام الطلب لا يرسل شيئًا ولا يحفظ أي بيانات. يمكنك استخدام بيانات وهمية.",
     order: "طلب تجريبي: لم يُطلب أو يُرسل أي شيء، وتُحذف البيانات التي أدخلتها خلال ساعة.",
   },
+  account: {
+    link: "الحساب",
+    title: "حسابي",
+    signUpTitle: "إنشاء حساب",
+    signUpIntro: (bonus) =>
+      bonus > 0
+        ? `انضم اليوم واحصل على ${points(bonus)} مكافأة للبداية، ثم اجمع المزيد مع كل طلب.`
+        : "احفظ بياناتك واجمع نقاط المكافآت مع كل طلب.",
+    logInTitle: "تسجيل الدخول",
+    logInIntro: "مرحبًا بعودتك. سجّل الدخول لرؤية نقاطك وطلباتك.",
+    name: "اسمك",
+    email: "البريد الإلكتروني",
+    password: "كلمة المرور",
+    passwordHint: "8 أحرف على الأقل.",
+    confirmPassword: "أعد كتابة كلمة المرور",
+    signUp: "إنشاء الحساب",
+    signingUp: "جارٍ إنشاء حسابك…",
+    logIn: "تسجيل الدخول",
+    loggingIn: "جارٍ تسجيل الدخول…",
+    logOut: "تسجيل الخروج",
+    haveAccount: "لديك حساب بالفعل؟",
+    noAccount: "جديد هنا؟",
+    confirmEmailTitle: "تحقق من بريدك الإلكتروني",
+    confirmEmailText: (email) => `أرسلنا رابطًا إلى ${email}. افتحه لتأكيد حسابك، ثم سجّل الدخول.`,
+    welcome: (name) => `أهلًا بك، ${name}!`,
+    hello: (name) => `مرحبًا، ${name}`,
+    closed: "الحسابات غير متاحة في هذا المتجر حاليًا.",
+    pointsTitle: "نقاط المكافآت",
+    points: (n) => points(n),
+    pointsWorth: (amount) => `تساوي خصم ${amount} على طلبك القادم`,
+    pointsToGo: (n) => `تبقّى ${points(n)} حتى مكافأتك الأولى`,
+    howItWorks: "كيف تعمل",
+    earnRule: (n, amount) => `اجمع ${points(n)} مقابل كل ${amount} تنفقها.`,
+    redeemRule: (n, amount) => `كل ${n} نقطة = خصم ${amount} عند الدفع.`,
+    signupRule: (n) => `تحصل الحسابات الجديدة على ${points(n)} ترحيبية.`,
+    earnWhen: "تُضاف النقاط عند اكتمال طلبك.",
+    historyTitle: "سجل النقاط",
+    historyEmpty: "لا يوجد نشاط بعد.",
+    history: {
+      signup: "مكافأة الترحيب",
+      earned: "مكتسبة",
+      redeemed: "مستخدمة عند الدفع",
+      returned: "مُعادة (طلب ملغى)",
+      reclaimed: "مستخدمة مجددًا (طلب أُعيد فتحه)",
+    },
+    ordersTitle: "طلباتك",
+    ordersEmpty: "ستظهر هنا الطلبات التي تقدّمها وأنت مسجّل الدخول.",
+    orderWillEarn: (n) => `+${n} نقطة عند اكتمال الطلب`,
+    orderEarned: (n) => `+${n} نقطة مكتسبة`,
+    checkoutSignedIn: (name) => `مسجّل الدخول باسم ${name}`,
+    checkoutGuest: "سجّل الدخول أو أنشئ حسابًا لتجمع نقاط المكافآت على هذا الطلب.",
+    usePoints: (n, amount) => `استخدم ${n} نقطة للحصول على خصم ${amount}`,
+    pointsAvailable: (n) => `لديك ${points(n)}.`,
+    willEarn: (n) => `ستحصل على ${points(n)} عند اكتمال هذا الطلب.`,
+    discountLine: "نقاط المكافآت",
+    pointsChanged: "تغيّر رصيد نقاطك. راجع طلبك وحاول مرة أخرى.",
+    errors: {
+      name_required: "أدخل اسمك.",
+      email_invalid: "أدخل بريدًا إلكترونيًا صحيحًا.",
+      password_short: "استخدم 8 أحرف على الأقل.",
+      password_mismatch: "كلمتا المرور غير متطابقتين.",
+      exists: "يوجد حساب بهذا البريد الإلكتروني بالفعل. سجّل الدخول بدلًا من ذلك.",
+      weak_password: "اختر كلمة مرور أقوى.",
+      closed: "لا يمكن إنشاء حسابات جديدة حاليًا.",
+      invalid: "البريد الإلكتروني وكلمة المرور غير متطابقين.",
+      unconfirmed: "أكّد بريدك الإلكتروني أولًا — ستجد الرابط في صندوق الوارد.",
+      rate_limited: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
+      unavailable: "حدث خطأ من جهتنا. يُرجى المحاولة مرة أخرى.",
+    },
+  },
   whatsapp: {
     orderIntro: (store) => `مرحبًا ${store}! أود تقديم هذا الطلب:`,
     order: "الطلب",
@@ -313,6 +393,7 @@ export const ar: Dictionary = {
     delivery: "التوصيل",
     free: "مجاني",
     total: "الإجمالي",
+    pointsDiscount: "نقاط المكافآت",
     payment: "الدفع",
     paymentMethods: {
       cod: "نقدًا عند الاستلام",

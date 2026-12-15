@@ -10,11 +10,13 @@ import {
   type CheckoutErrorCode,
   type CheckoutErrors,
 } from "@/lib/domain/checkout";
+import { bestRedemption, pointsToEarn } from "@/lib/domain/rewards";
 import { isWhatsAppConfigured } from "@/lib/domain/settings";
 import { getBackend } from "@/server/backend";
 import { randomToken, sha256 } from "@/server/crypto";
 import { checkFormToken } from "@/server/form-token";
 import { rateLimit } from "@/server/rate-limit";
+import { currentCustomer } from "@/server/customer";
 import { clientAddress } from "@/server/request";
 import { getStorefront, getStorefrontFresh } from "@/server/storefront";
 
@@ -60,7 +62,12 @@ export async function searchAction(query: unknown): Promise<SearchHit[]> {
 
 export type PlaceOrderResult =
   | { ok: true; orderUrl: string }
-  | { ok: false; errors: CheckoutErrors; message?: "rate_limited" | "failed" | "cart_changed"; quote?: CartQuote };
+  | {
+      ok: false;
+      errors: CheckoutErrors;
+      message?: "rate_limited" | "failed" | "cart_changed" | "points_changed";
+      quote?: CartQuote;
+    };
 
 export async function placeOrderAction(raw: Record<string, unknown>): Promise<PlaceOrderResult> {
   // Honeypot: a field people never see. Bots fill it; reply like a failure.
@@ -97,8 +104,22 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
     };
   }
 
+  // A signed-in shopper's order earns points, and may spend them. The
+  // balance is the server's, never the browser's; the database checks it
+  // again as it takes the points (see the customer_rewards migration).
+  const customer = await currentCustomer(settings);
+  const rules = settings.rewards;
+  const redemption =
+    customer && input.usePoints ? bestRedemption(customer.points, quote.subtotal, rules) : { points: 0, discount: 0 };
   const order = buildOrder(input, quote, settings, new Date(), {
     whatsappConfigured: isWhatsAppConfigured(settings),
+    rewards: customer
+      ? {
+          customerId: customer.id,
+          redemption,
+          pointsToEarn: pointsToEarn(quote.subtotal, redemption.discount, rules),
+        }
+      : null,
   });
 
   const token = randomToken();
@@ -106,6 +127,9 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
     const created = await getBackend().public.createOrder(order, sha256(token));
     return { ok: true, orderUrl: `/orders/${created.id}?key=${token}` };
   } catch (error) {
+    if (error instanceof Error && /not enough points/i.test(error.message)) {
+      return { ok: false, errors: {}, message: "points_changed" };
+    }
     console.error("[checkout] order could not be saved:", error);
     return { ok: false, errors: {}, message: "failed" };
   }

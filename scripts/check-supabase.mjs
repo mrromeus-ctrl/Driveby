@@ -83,10 +83,14 @@ await check("shoppers can't upload photos", async () => {
   return error ? true : "upload allowed";
 });
 await check("shoppers can't make themselves admin", () => refused(shopper.rpc("grant_admin", { p_email: "someone@example.com" })));
-await check("public sign-ups are off", async () => {
-  const { error } = await shopper.auth.signUp({ email: `signup-check-${Date.now()}@example.com`, password: randomBytes(12).toString("hex") });
-  return error ? true : "anyone can create an account (turn off sign-ups: `npm run setup` step 5)";
+await check("shoppers can't read customer accounts or points", async () => {
+  const customers = await refused(shopper.from("customers").select("user_id").limit(1));
+  const events = await refused(shopper.from("reward_events").select("id").limit(1));
+  return customers === true && events === true ? true : "customer data is readable without signing in";
 });
+await check("shoppers can't hand out reward points", () =>
+  refused(shopper.rpc("create_customer", { p_user_id: "00000000-0000-0000-0000-000000000000", p_email: "x", p_name: "x", p_bonus: 1 })),
+);
 
 /* ------------------------------------------- what a signed-in stranger can do */
 
@@ -111,6 +115,21 @@ if (created.error) {
     await check("signed-in non-admins can't upload photos", async () => {
       const { error } = await stranger.storage.from("store-media").upload(`check-${Date.now()}.png`, new Uint8Array([1]), { contentType: "image/png" });
       return error ? true : "upload allowed";
+    });
+    await check("signed-in customers can't change their points", async () => {
+      await service.rpc("create_customer", { p_user_id: created.data.user.id, p_email: email, p_name: "Check", p_bonus: 0 });
+      const update = await refused(
+        stranger.from("customers").update({ points: 1000000 }, { count: "exact" }).eq("user_id", created.data.user.id),
+      );
+      const insert = await refused(
+        stranger.from("reward_events").insert({ user_id: created.data.user.id, kind: "earned", points: 1000000 }).select(),
+      );
+      return update === true && insert === true ? true : "a customer could change their own points";
+    });
+    await check("signed-in customers see only their own account", async () => {
+      const { data, error } = await stranger.from("customers").select("user_id");
+      if (error) return error.message;
+      return data.every((row) => row.user_id === created.data.user.id) ? true : "other customers' accounts are visible";
     });
     await check("signed-in non-admins are not admins", async () => {
       const { data, error } = await stranger.rpc("is_admin");

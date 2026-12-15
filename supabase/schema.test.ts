@@ -346,3 +346,121 @@ describe("the website's server (secret key)", () => {
     ).toMatch(/permission denied/);
   });
 });
+
+describe("customer accounts and reward points", () => {
+  const CUSTOMER = "00000000-0000-4000-8000-00000000c001";
+
+  async function balance(): Promise<number> {
+    return (await db.query<{ points: number }>("select points from public.customers where user_id = $1", [CUSTOMER])).rows[0].points;
+  }
+
+  async function insertRewardOrder(status: string, redeemed: number, toEarn: number): Promise<{ id: string; number: number }> {
+    const result = await as("service_role", null, (tx) =>
+      tx.query<{ id: string; number: number }>(
+        `insert into public.orders (channel, status, payment_method, currency, items, subtotal, total, customer, access_token_hash,
+                                    customer_id, points_redeemed, points_discount, points_to_earn)
+         values ('web', $1, 'cod', 'USD', '[{"productId":null,"variantId":null,"quantity":1}]'::jsonb, 60, 55, '{"name":"C"}'::jsonb, 'h',
+                 $2, $3, $4, $5) returning id, number`,
+        [status, CUSTOMER, redeemed, redeemed > 0 ? 5 : 0, toEarn],
+      ),
+    );
+    return result.rows[0];
+  }
+
+  const move = (id: string, from: string, to: string) =>
+    as("authenticated", ADMIN, (tx) => tx.query("select public.admin_transition_order($1, $2, $3, 0, '')", [id, from, to]));
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users (id, email) values ($1, 'customer@mail.example')", [CUSTOMER]);
+  });
+
+  it("creates an account with its sign-up bonus exactly once, only from the server", async () => {
+    expect(
+      await failure(as("authenticated", CUSTOMER, (tx) => tx.query("select public.create_customer($1, 'c@x', 'C', 999)", [CUSTOMER]))),
+    ).toMatch(/permission denied/);
+    await as("service_role", null, (tx) => tx.query("select public.create_customer($1, 'Customer@Mail.example', 'Cara', 150)", [CUSTOMER]));
+    await as("service_role", null, (tx) => tx.query("select public.create_customer($1, 'Customer@Mail.example', 'Cara', 150)", [CUSTOMER]));
+    expect(await balance()).toBe(150);
+  });
+
+  it("lets a customer read only their own account and history, and change neither", async () => {
+    const own = await as("authenticated", CUSTOMER, (tx) => tx.query<{ points: number }>("select points from public.customers"));
+    expect(own.rows).toEqual([{ points: 150 }]);
+    const other = await as("authenticated", SHOPPER, (tx) => tx.query("select * from public.customers"));
+    expect(other.rows).toHaveLength(0);
+    const history = await as("authenticated", SHOPPER, (tx) => tx.query("select * from public.reward_events"));
+    expect(history.rows).toHaveLength(0);
+    expect(
+      await failure(as("authenticated", CUSTOMER, (tx) => tx.query("update public.customers set points = 1000000 where user_id = $1", [CUSTOMER]))),
+    ).toMatch(/permission denied/);
+    expect(
+      await failure(
+        as("authenticated", CUSTOMER, (tx) => tx.query("insert into public.reward_events (user_id, kind, points) values ($1, 'earned', 500)", [CUSTOMER])),
+      ),
+    ).toMatch(/permission denied/);
+    expect(await failure(as("anon", null, (tx) => tx.query("select * from public.customers")))).toMatch(/permission denied/);
+    const admin = await as("authenticated", ADMIN, (tx) => tx.query("select * from public.customers"));
+    expect(admin.rows).toHaveLength(1);
+  });
+
+  it("takes points when an order uses them, and refuses an order the balance can't cover", async () => {
+    const order = await insertRewardOrder("received", 100, 55);
+    expect(await balance()).toBe(50);
+    const events = await db.query<{ kind: string; points: number; order_number: number }>(
+      "select kind, points, order_number::int from public.reward_events where order_id = $1",
+      [order.id],
+    );
+    expect(events.rows).toEqual([{ kind: "redeemed", points: -100, order_number: order.number }]);
+
+    expect(await failure(insertRewardOrder("received", 100, 0))).toMatch(/not enough points/);
+    expect(await balance()).toBe(50);
+  });
+
+  it("gives points back on cancel, takes them again on re-open, and credits earnings once on completion", async () => {
+    const order = await insertRewardOrder("received", 0, 40);
+    await move(order.id, "received", "confirmed");
+    await move(order.id, "confirmed", "fulfilled");
+    await move(order.id, "fulfilled", "completed");
+    expect(await balance()).toBe(90);
+
+    const used = await insertRewardOrder("received", 50, 10);
+    expect(await balance()).toBe(40);
+    await move(used.id, "received", "cancelled");
+    expect(await balance()).toBe(90);
+    await move(used.id, "cancelled", "received");
+    expect(await balance()).toBe(40);
+
+    const notes = await db.query<{ events: { kind: string; by: string }[] }>("select events from public.orders where id = $1", [used.id]);
+    expect(notes.rows[0].events.filter((event) => event.kind === "note" && event.by === "system")).toHaveLength(2);
+  });
+
+  it("refuses to re-open a cancelled order whose returned points were spent", async () => {
+    const order = await insertRewardOrder("received", 40, 0);
+    await move(order.id, "received", "cancelled");
+    await insertRewardOrder("received", 40, 0);
+    expect(await balance()).toBe(0);
+    expect(await failure(move(order.id, "cancelled", "received"))).toMatch(/already used the points/);
+    const status = await db.query<{ status: string }>("select status from public.orders where id = $1", [order.id]);
+    expect(status.rows[0].status).toBe("cancelled");
+  });
+
+  it("returns held points when an unsent handoff is deleted", async () => {
+    await as("service_role", null, (tx) => tx.query("update public.customers set points = 30 where user_id = $1", [CUSTOMER]));
+    const order = await insertRewardOrder("prepared", 30, 0);
+    expect(await balance()).toBe(0);
+    await as("authenticated", ADMIN, (tx) => tx.query("delete from public.orders where id = $1", [order.id]));
+    expect(await balance()).toBe(30);
+  });
+
+  it("never lets a guest order use or earn points", async () => {
+    const result = await as("service_role", null, (tx) =>
+      tx.query<{ points_redeemed: number; points_to_earn: number }>(
+        `insert into public.orders (channel, status, payment_method, currency, items, subtotal, total, customer, access_token_hash,
+                                    points_redeemed, points_discount, points_to_earn)
+         values ('web', 'received', 'cod', 'USD', '[{}]'::jsonb, 60, 60, '{}'::jsonb, 'h', 500, 25, 60)
+         returning points_redeemed, points_to_earn`,
+      ),
+    );
+    expect(result.rows[0]).toEqual({ points_redeemed: 0, points_to_earn: 0 });
+  });
+});

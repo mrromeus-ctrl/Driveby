@@ -7,5 +7,14 @@
 project_id = "halden-ecommerce-starter"
 
 [auth]
-# The shop has no customer accounts: only the admins you create can sign in.
-enable_signup = false
+# Shoppers can create an account to collect reward points. Accounts give no
+# access to the dashboard: only the admins you create can sign in there, and
+# the database's security rules limit a shopper to their own account.
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+# Supabase's built-in email service only delivers to your own team, so
+# confirmation emails would never reach shoppers. Turn this on once a custom
+# email sender is set up (Supabase → Authentication → Emails → SMTP settings).
+enable_confirmations = false
