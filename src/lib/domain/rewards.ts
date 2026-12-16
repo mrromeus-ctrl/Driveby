@@ -38,10 +38,21 @@ export const rewardsSettingsSchema = z
       .max(100_000)
       .transform((value) => Math.round(value * 100) / 100)
       .default(5),
+    /** Refer a friend: each account gets a code friends use on their first order. */
+    referralsEnabled: z.boolean().default(false),
+    /** Percent off the friend's first order (products only). */
+    referralPercent: wholeNumber(1, 100, 10),
+    /** Points for the customer who shared the code, once that order is completed. */
+    referralPoints: wholeNumber(0, 100_000, 200),
   })
   .prefault({});
 
 export type RewardsSettings = z.infer<typeof rewardsSettingsSchema>;
+
+/** Refer a friend works only with accounts and points switched on too. */
+export function referralsActive(rules: RewardsSettings): boolean {
+  return rules.accountsEnabled && rules.enabled && rules.referralsEnabled;
+}
 
 export type Redemption = { points: number; discount: number };
 
@@ -76,7 +87,7 @@ export function pointsValue(points: number, rules: RewardsSettings): number {
   return Math.round(blocks * rules.redeemValue * 100) / 100;
 }
 
-export type RewardEventKind = "signup" | "earned" | "redeemed" | "returned" | "reclaimed";
+export type RewardEventKind = "signup" | "earned" | "redeemed" | "returned" | "reclaimed" | "referral";
 
 export type RewardEvent = {
   id: string;
@@ -93,6 +104,8 @@ export type Customer = {
   email: string;
   name: string;
   points: number;
+  /** Their personal refer-a-friend code ("" if none yet). */
+  referralCode?: string;
 };
 
 /** The rewards side of an order. `null` on orders placed as a guest. */

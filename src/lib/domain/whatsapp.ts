@@ -1,4 +1,5 @@
 import { formatMoney, type MoneyFormat } from "./money";
+import { formatSlot } from "./slots";
 import { normalizePhone } from "./phone";
 import type { Order, PaymentMethod } from "./types";
 
@@ -25,6 +26,7 @@ export type WhatsAppLabels = {
   total: string;
   pointsDiscount: string;
   codeDiscount: string;
+  deliveryTime: string;
   payment: string;
   paymentMethods: Record<PaymentMethod, string>;
   name: string;
@@ -44,6 +46,7 @@ type OrderForMessage = Pick<
   | "total"
   | "rewards"
   | "discount"
+  | "deliverySlot"
   | "shippingMethod"
   | "paymentMethod"
   | "customer"
@@ -53,7 +56,13 @@ type OrderForMessage = Pick<
 
 export function buildOrderMessage(
   order: OrderForMessage,
-  context: { storeName: string; money: MoneyFormat; labels: WhatsAppLabels },
+  context: {
+    storeName: string;
+    money: MoneyFormat;
+    labels: WhatsAppLabels;
+    /** The store's time zone, for a chosen delivery window. */
+    timeZone?: string;
+  },
 ): string {
   const { labels, money } = context;
   const price = (amount: number) => formatMoney(amount, money, "full");
@@ -76,6 +85,9 @@ export function buildOrderMessage(
   if (order.shippingMethod) {
     const fee = order.shippingFee > 0 ? price(order.shippingFee) : labels.free;
     lines.push(`${labels.delivery} (${order.shippingMethod.name}): ${fee}`);
+  }
+  if (order.deliverySlot) {
+    lines.push(`${labels.deliveryTime}: ${formatSlot(order.deliverySlot, context.timeZone ?? "UTC", money.locale)}`);
   }
   if (order.discount && order.discount.amount > 0) {
     lines.push(`${labels.codeDiscount} (${order.discount.code}): −${price(order.discount.amount)}`);

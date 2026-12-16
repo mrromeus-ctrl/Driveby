@@ -1,4 +1,5 @@
 import type { GroupingInput } from "@/lib/domain/admin-schemas";
+import type { AdminReview, Review, ReviewStatus } from "@/lib/domain/reviews";
 import type { NewOrder } from "@/lib/domain/checkout";
 import type { DiscountCode, DiscountInput } from "@/lib/domain/discounts";
 import type { Customer, RewardEvent } from "@/lib/domain/rewards";
@@ -58,6 +59,13 @@ export interface PublicApi {
   markWhatsAppOpened(id: string, accessTokenHash: string): Promise<boolean>;
   /** Discount codes (read on the server only; absent when the backend has none). */
   discounts?: DiscountLookup;
+  /** Optional: approved product reviews. */
+  reviews?: {
+    /** All approved ratings for a product, and the newest approved reviews. */
+    forProduct(productId: string, limit: number): Promise<{ ratings: number[]; reviews: Review[] }>;
+  };
+  /** Optional: how full each delivery window is (time slot limits). */
+  slotBookings?: SlotBookings;
 }
 
 export interface DiscountLookup {
@@ -67,7 +75,14 @@ export interface DiscountLookup {
   usedBy(codeId: string, keys: string[]): Promise<boolean>;
   /** Whether any code is switched on (the checkout shows the code field only then). */
   anyActive(): Promise<boolean>;
+  /** The account a refer-a-friend code belongs to. */
+  findReferral(code: string): Promise<{ customerId: string; email: string } | null>;
+  /** Whether someone with any of these keys has an order (cancelled ones aside). */
+  hasOrdered(keys: string[]): Promise<boolean>;
 }
+
+/** Orders per delivery window from `from` on, keyed by the window's start (ISO). */
+export type SlotBookings = (from: string) => Promise<Record<string, number>>;
 
 export interface AdminApi {
   readonly user: AdminUser;
@@ -131,6 +146,14 @@ export interface AdminApi {
   /** Creates (id null) or updates a code; ConflictError when the code is taken. */
   saveDiscount?(id: string | null, input: DiscountInput): Promise<DiscountCode>;
   deleteDiscount?(id: string): Promise<void>;
+  /** Optional: reviews to moderate, newest first, with the count per status. */
+  listReviews?(options: { status: ReviewStatus; limit: number; offset: number }): Promise<{
+    reviews: AdminReview[];
+    total: number;
+    counts: Record<ReviewStatus, number>;
+  }>;
+  setReviewStatus?(id: string, status: ReviewStatus): Promise<void>;
+  deleteReview?(id: string): Promise<void>;
   /** How many shopper accounts saved each product (product id → count); absent without accounts. */
   wishlistCounts?(): Promise<Record<string, number>>;
 }
@@ -191,6 +214,10 @@ export interface CustomerApi {
   /** Saves products for the signed-in shopper; drafts, unknown ids and repeats are skipped. */
   saveProducts(customerId: string, productIds: string[]): Promise<void>;
   unsaveProduct(customerId: string, productId: string): Promise<void>;
+  /** Optional: whether the shopper may review a product, and their review of it. */
+  myReview?(customerId: string, productId: string): Promise<{ eligible: boolean; review: Review | null }>;
+  /** Optional: writes (or replaces) the shopper's review; it waits for approval. */
+  submitReview?(productId: string, rating: number, body: string): Promise<Review>;
 }
 
 /** A shopper account, as the dashboard lists it. */

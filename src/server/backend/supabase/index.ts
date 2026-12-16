@@ -1,4 +1,5 @@
 import "server-only";
+import { REVIEW_STATUSES, type Review, type ReviewStatus } from "@/lib/domain/reviews";
 import { randomUUID } from "node:crypto";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { ORDER_STATUSES } from "@/lib/domain/orders";
@@ -135,6 +136,42 @@ function publicApi(config: SupabaseConfig): PublicApi {
       return Boolean(data);
     },
 
+    reviews: {
+      async forProduct(productId, limit) {
+        const service = serviceClient(config);
+        const [all, latest] = await Promise.all([
+          service.from("product_reviews").select("rating").eq("product_id", productId).eq("status", "approved").limit(10000),
+          service
+            .from("product_reviews")
+            .select(REVIEW_COLUMNS)
+            .eq("product_id", productId)
+            .eq("status", "approved")
+            .order("created_at", { ascending: false })
+            .limit(limit),
+        ]);
+        if (all.error) fail(all.error, "Loading reviews");
+        if (latest.error) fail(latest.error, "Loading reviews");
+        return {
+          ratings: (all.data ?? []).map((row) => Number(row.rating)),
+          reviews: (latest.data ?? []).map(toReview),
+        };
+      },
+    },
+    async slotBookings(from) {
+      const { data, error } = await serviceClient(config)
+        .from("orders")
+        .select("delivery_slot_start")
+        .gte("delivery_slot_start", from)
+        .not("status", "in", "(cancelled,discarded)")
+        .limit(5000);
+      if (error) fail(error, "Checking delivery times");
+      const booked: Record<string, number> = {};
+      for (const row of data ?? []) {
+        const start = new Date(String(row.delivery_slot_start)).toISOString();
+        booked[start] = (booked[start] ?? 0) + 1;
+      }
+      return booked;
+    },
     discounts: {
       async find(code) {
         if (!CODE_PATTERN.test(code)) return null;
@@ -150,6 +187,26 @@ function publicApi(config: SupabaseConfig): PublicApi {
           .eq("code_id", codeId)
           .overlaps("customer_keys", keys);
         if (error) fail(error, "Checking the discount code");
+        return (count ?? 0) > 0;
+      },
+      async findReferral(code) {
+        if (!/^[A-Z0-9]{6,12}$/.test(code)) return null;
+        const { data, error } = await serviceClient(config)
+          .from("customers")
+          .select("user_id, email")
+          .eq("referral_code", code)
+          .maybeSingle();
+        if (error) fail(error, "Checking the referral code");
+        return data ? { customerId: String(data.user_id), email: String(data.email ?? "") } : null;
+      },
+      async hasOrdered(keys) {
+        if (keys.length === 0) return false;
+        const { count, error } = await serviceClient(config)
+          .from("orders")
+          .select("id", { count: "exact", head: true })
+          .overlaps("customer_keys", keys)
+          .not("status", "in", "(cancelled,discarded)");
+        if (error) fail(error, "Checking earlier orders");
         return (count ?? 0) > 0;
       },
       async anyActive() {
@@ -466,6 +523,54 @@ function adminApi(config: SupabaseConfig, client: SupabaseClient, user: AdminUse
       };
     },
 
+    async listReviews({ status, limit, offset }) {
+      const [page, ...counts] = await Promise.all([
+        client
+          .from("product_reviews")
+          .select(`${REVIEW_COLUMNS}, products(name, slug), customers(email)`, { count: "exact" })
+          .eq("status", status)
+          .order("created_at", { ascending: false })
+          .range(offset, offset + limit - 1),
+        ...REVIEW_STATUSES.map((candidate) =>
+          client.from("product_reviews").select("id", { count: "exact", head: true }).eq("status", candidate),
+        ),
+      ]);
+      if (page.error) fail(page.error, "Loading reviews");
+      // A joined row comes back as an object (or a one-item list).
+      const relation = (value: unknown): Record<string, unknown> => {
+        const row = Array.isArray(value) ? value[0] : value;
+        return row && typeof row === "object" ? (row as Record<string, unknown>) : {};
+      };
+      return {
+        reviews: (page.data ?? []).map((row) => {
+          const product = relation(row.products);
+          const customer = relation(row.customers);
+          return {
+            ...toReview(row),
+            productName: typeof product.name === "string" ? product.name : "",
+            productSlug: typeof product.slug === "string" ? product.slug : "",
+            customerEmail: typeof customer.email === "string" ? customer.email : "",
+          };
+        }),
+        total: page.count ?? 0,
+        counts: Object.fromEntries(REVIEW_STATUSES.map((candidate, index) => [candidate, counts[index].count ?? 0])) as Record<
+          ReviewStatus,
+          number
+        >,
+      };
+    },
+
+    async setReviewStatus(id, status) {
+      const { data, error } = await client.from("product_reviews").update({ status }).eq("id", id).select("id");
+      if (error) fail(error, "Updating the review");
+      if (!data?.length) throw new NotFoundError("That review no longer exists.");
+    },
+
+    async deleteReview(id) {
+      const { error } = await client.from("product_reviews").delete().eq("id", id);
+      if (error) fail(error, "Deleting the review");
+    },
+
     async listDiscounts() {
       const { data, error } = await client.from("discount_codes").select(DISCOUNT_COLUMNS).order("created_at", { ascending: false });
       if (error) fail(error, "Loading discount codes");
@@ -508,6 +613,23 @@ function adminApi(config: SupabaseConfig, client: SupabaseClient, user: AdminUse
   };
 }
 
+/* ------------------------------------------------------------ reviews */
+
+const REVIEW_COLUMNS = "id, product_id, rating, body, author, status, created_at";
+
+function toReview(row: Record<string, unknown>): Review {
+  const status = String(row.status);
+  return {
+    id: String(row.id),
+    productId: String(row.product_id),
+    rating: Number(row.rating),
+    body: typeof row.body === "string" ? row.body : "",
+    author: typeof row.author === "string" ? row.author : "",
+    status: (REVIEW_STATUSES as readonly string[]).includes(status) ? (status as ReviewStatus) : "pending",
+    createdAt: String(row.created_at),
+  };
+}
+
 /* ---------------------------------------------------------- customers */
 
 function toCustomer(row: Record<string, unknown>): Customer {
@@ -516,10 +638,11 @@ function toCustomer(row: Record<string, unknown>): Customer {
     email: typeof row.email === "string" ? row.email : "",
     name: typeof row.name === "string" ? row.name : "",
     points: Number(row.points ?? 0),
+    referralCode: typeof row.referral_code === "string" ? row.referral_code : "",
   };
 }
 
-const CUSTOMER_COLUMNS = "user_id, email, name, points";
+const CUSTOMER_COLUMNS = "user_id, email, name, points, referral_code";
 
 function customerApi(config: SupabaseConfig): CustomerApi {
   return {
@@ -671,6 +794,26 @@ function customerApi(config: SupabaseConfig): CustomerApi {
       if (code === "weak_password") return { ok: false, reason: "weak_password" };
       console.error("[accounts] the new password could not be saved:", updated.error.message);
       return { ok: false, reason: "unavailable" };
+    },
+
+    async myReview(customerId, productId) {
+      const client = await sessionClient(config);
+      const [eligible, own] = await Promise.all([
+        client.rpc("can_review", { p_product_id: productId }),
+        client.from("product_reviews").select(REVIEW_COLUMNS).eq("customer_id", customerId).eq("product_id", productId).maybeSingle(),
+      ]);
+      if (eligible.error) fail(eligible.error, "Checking your orders");
+      if (own.error) fail(own.error, "Loading your review");
+      return { eligible: eligible.data === true, review: own.data ? toReview(own.data) : null };
+    },
+
+    async submitReview(productId, rating, body) {
+      const client = await sessionClient(config);
+      const { data, error } = await client
+        .rpc("submit_review", { p_product_id: productId, p_rating: rating, p_body: body })
+        .single();
+      if (error) fail(error, "Saving your review");
+      return toReview(data as Record<string, unknown>);
     },
 
     async savedProducts(customerId) {

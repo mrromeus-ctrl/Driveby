@@ -1,4 +1,5 @@
 import { ArrowLeft, Mail, Phone } from "lucide-react";
+import { formatSlot } from "@/lib/domain/slots";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -121,7 +122,9 @@ export default async function OrderDetailPage({ params }: Props) {
               </div>
               {order.discount && order.discount.amount > 0 && (
                 <div className="flex justify-between">
-                  <dt className="text-ink-2">Discount code · {order.discount.code}</dt>
+                  <dt className="text-ink-2">
+                    {order.referral ? "Referral code" : "Discount code"} · {order.discount.code}
+                  </dt>
                   <dd className="font-mono">−{formatMoney(order.discount.amount, money, "full")}</dd>
                 </div>
               )}
@@ -142,6 +145,15 @@ export default async function OrderDetailPage({ params }: Props) {
                     : order.status === "cancelled" || order.status === "discarded"
                       ? "This order earns no reward points while it's cancelled."
                       : `Placed from a customer account: ${order.rewards.pointsToEarn} reward points are added when you mark it Completed.`}
+                </p>
+              )}
+              {order.referral && order.referral.points > 0 && (
+                <p className="pt-1 text-xs text-ink-3">
+                  {order.referral.credited
+                    ? `${order.referral.points} referral points were added to the customer who shared the code.`
+                    : order.status === "cancelled" || order.status === "discarded"
+                      ? "A referral order — no referral points, as it was cancelled."
+                      : `A referral: the customer who shared the code gets ${order.referral.points} points when you mark it Completed.`}
                 </p>
               )}
             </dl>
@@ -204,6 +216,13 @@ export default async function OrderDetailPage({ params }: Props) {
 
           <Panel title="Delivery">
             <p className="text-sm font-medium">{order.shippingMethod?.name ?? "—"}</p>
+            {order.deliverySlot ? (
+              <p className="mt-1 text-sm font-semibold text-accent-text">
+                {formatSlot(order.deliverySlot, settings.slots.timezone, "en")}
+              </p>
+            ) : (
+              settings.slots.enabled && <p className="mt-1 text-sm text-ink-2">As soon as possible</p>
+            )}
             {order.address ? (
               <address className="mt-2 text-sm not-italic leading-relaxed text-ink-2">
                 {order.address.line1}

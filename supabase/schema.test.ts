@@ -586,3 +586,167 @@ describe("discount codes", () => {
     expect(await uses(id)).toBe(0);
   });
 });
+
+describe("delivery time slots", () => {
+  const slotOrder = (start: string | null, end: string | null, status = "received") =>
+    as("service_role", null, (tx) =>
+      tx.query<{ id: string }>(
+        `insert into public.orders (channel, status, payment_method, currency, items, subtotal, total, customer, access_token_hash,
+                                    delivery_slot_start, delivery_slot_end)
+         values ('web', $1, 'cod', 'USD', '[{}]'::jsonb, 10, 10, '{"name":"A"}'::jsonb, 'h', $2, $3) returning id`,
+        [status, start, end],
+      ),
+    );
+  const setCapacity = (capacity: number | null) =>
+    db.query(`update public.store_settings set data = jsonb_set(data, '{slots}', $1::jsonb) where id = 1`, [
+      JSON.stringify({ enabled: true, capacity }),
+    ]);
+
+  it("refuses a window that is full, and frees a place on cancel", async () => {
+    const start = "2030-01-01T18:00:00Z";
+    const end = "2030-01-01T19:00:00Z";
+    await setCapacity(2);
+    const first = await slotOrder(start, end);
+    await slotOrder(start, end);
+    expect(await failure(slotOrder(start, end))).toMatch(/time slot full/);
+    await slotOrder("2030-01-01T19:00:00Z", "2030-01-01T20:00:00Z");
+    await slotOrder(null, null);
+    await as("authenticated", ADMIN, (tx) =>
+      tx.query("select public.admin_transition_order($1, 'received', 'cancelled', 0, '')", [first.rows[0].id]),
+    );
+    await slotOrder(start, end);
+    await setCapacity(null);
+    await slotOrder(start, end);
+  });
+
+  it("refuses impossible windows", async () => {
+    expect(await failure(slotOrder("2030-01-01T18:00:00Z", null))).toMatch(/check/);
+    expect(await failure(slotOrder("2030-01-01T18:00:00Z", "2030-01-01T17:00:00Z"))).toMatch(/check/);
+  });
+});
+
+describe("refer a friend", () => {
+  const REFERRER = "00000000-0000-4000-8000-00000000b0f1";
+  const FRIEND = "00000000-0000-4000-8000-00000000b0f2";
+  let code = "";
+
+  const referred = (customer: Record<string, string>, customerId: string | null = null, usingCode = code) =>
+    as("service_role", null, (tx) =>
+      tx.query<{ id: string }>(
+        `insert into public.orders (channel, status, payment_method, currency, items, subtotal, total, customer, access_token_hash,
+                                    customer_id, discount_code, discount_amount, referrer_id, referral_points)
+         values ('web', 'received', 'cod', 'USD', '[{"productId":null,"variantId":null,"quantity":1}]'::jsonb, 50, 45, $1::jsonb, 'h',
+                 $2, $3, 5, $4, 200) returning id`,
+        [JSON.stringify(customer), customerId, usingCode, REFERRER],
+      ),
+    );
+  const move = (id: string, from: string, to: string) =>
+    as("authenticated", ADMIN, (tx) => tx.query("select public.admin_transition_order($1, $2, $3, 0, '')", [id, from, to]));
+  const points = async (id: string) =>
+    (await db.query<{ points: number }>("select points from public.customers where user_id = $1", [id])).rows[0].points;
+  const setReferrals = (on: boolean) =>
+    db.query(`update public.store_settings set data = jsonb_set(data, '{rewards}', $1::jsonb) where id = 1`, [
+      JSON.stringify({ referralsEnabled: on }),
+    ]);
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users (id, email) values ($1, 'ref@mail.example'), ($2, 'friend@mail.example')", [REFERRER, FRIEND]);
+    await as("service_role", null, (tx) => tx.query("select public.create_customer($1, 'ref@mail.example', 'Rae', 0)", [REFERRER]));
+    code = (await db.query<{ referral_code: string }>("select referral_code from public.customers where user_id = $1", [REFERRER]))
+      .rows[0].referral_code;
+  });
+
+  it("gives every account its own code, readable only by its owner", async () => {
+    expect(code).toMatch(/^[A-Z2-9]{7}$/);
+    const other = await as("authenticated", SHOPPER, (tx) => tx.query("select referral_code from public.customers where user_id = $1", [REFERRER]));
+    expect(other.rows).toHaveLength(0);
+  });
+
+  it("refuses referrals when off, wrong codes, own codes and repeat customers", async () => {
+    await setReferrals(false);
+    expect(await failure(referred({ name: "F", phone: "+44 7700 900111" }))).toMatch(/referral code not valid/);
+    await setReferrals(true);
+    expect(await failure(referred({ name: "F", phone: "+44 7700 900111" }, null, "WRONG12"))).toMatch(/not valid/);
+    expect(await failure(referred({ name: "R", email: "REF@mail.example" }))).toMatch(/own/);
+    expect(await failure(referred({ name: "R" }, REFERRER))).toMatch(/own/);
+
+    await as("service_role", null, (tx) =>
+      tx.query(
+        `insert into public.orders (channel, status, payment_method, currency, items, subtotal, total, customer, access_token_hash)
+         values ('web', 'received', 'cod', 'USD', '[{}]'::jsonb, 10, 10, '{"name":"Old","phone":"+44 7700 900222"}'::jsonb, 'h')`,
+      ),
+    );
+    expect(await failure(referred({ name: "Old", phone: "44 7700 900222" }))).toMatch(/first order only/);
+  });
+
+  it("credits the friend who shared the code once the order is completed", async () => {
+    await setReferrals(true);
+    const before = await points(REFERRER);
+    const order = await referred({ name: "F", email: "friend@mail.example" }, null);
+    const id = order.rows[0].id;
+    expect(await failure(referred({ name: "F again", email: "Friend@mail.example" }))).toMatch(/first order only/);
+    await move(id, "received", "confirmed");
+    await move(id, "confirmed", "fulfilled");
+    expect(await points(REFERRER)).toBe(before);
+    await move(id, "fulfilled", "completed");
+    expect(await points(REFERRER)).toBe(before + 200);
+    const history = await db.query("select kind, points from public.reward_events where order_id = $1", [id]);
+    expect(history.rows).toEqual([{ kind: "referral", points: 200 }]);
+  });
+
+  it("lets a cancelled first order count as no order", async () => {
+    const first = await referred({ name: "G", phone: "+44 7700 900333" });
+    await move(first.rows[0].id, "received", "cancelled");
+    await referred({ name: "G", phone: "+44 7700 900333" });
+  });
+});
+
+describe("product reviews", () => {
+  const BUYER = "00000000-0000-4000-8000-00000000b0a1";
+
+  const submit = (user: string, rating: number, body = "Great") =>
+    as("authenticated", user, (tx) =>
+      tx.query<{ status: string; author: string }>("select status, author from public.submit_review($1, $2, $3)", [PRODUCT, rating, body]),
+    );
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users (id, email) values ($1, 'buyer@mail.example')", [BUYER]);
+    await as("service_role", null, (tx) => tx.query("select public.create_customer($1, 'buyer@mail.example', 'Bea Lund Ortiz', 0)", [BUYER]));
+  });
+
+  it("lets only customers with a completed order for the product review it", async () => {
+    expect(await failure(as("anon", null, (tx) => tx.query("select public.submit_review($1, 5, 'x')", [PRODUCT])))).toMatch(/permission denied/);
+    expect(await failure(submit(BUYER, 5))).toMatch(/only customers who bought/);
+
+    const order = await as("service_role", null, (tx) =>
+      tx.query<{ id: string }>(
+        `insert into public.orders (channel, status, payment_method, currency, items, subtotal, total, customer, access_token_hash, customer_id)
+         values ('web', 'received', 'cod', 'USD', $1::jsonb, 20, 20, '{"name":"Bea"}'::jsonb, 'h', $2) returning id`,
+        [JSON.stringify([{ productId: PRODUCT, variantId: null, quantity: 1 }]), BUYER],
+      ),
+    );
+    expect(await failure(submit(BUYER, 5))).toMatch(/only customers who bought/);
+    await db.query("update public.orders set status = 'completed' where id = $1", [order.rows[0].id]);
+
+    expect(await failure(submit(BUYER, 6))).toMatch(/rating/);
+    const review = await submit(BUYER, 4);
+    expect(review.rows[0]).toEqual({ status: "pending", author: "Bea O." });
+  });
+
+  it("keeps reviews private until approved, and re-checks an edited one", async () => {
+    expect(await failure(as("anon", null, (tx) => tx.query("select * from public.product_reviews")))).toMatch(/permission denied/);
+    const stranger = await as("authenticated", SHOPPER, (tx) => tx.query("select * from public.product_reviews"));
+    expect(stranger.rows).toHaveLength(0);
+    expect(
+      (await as("authenticated", SHOPPER, (tx) => tx.query("update public.product_reviews set status = 'approved' returning id"))).rows,
+    ).toHaveLength(0);
+    const own = await as("authenticated", BUYER, (tx) => tx.query("update public.product_reviews set status = 'approved' returning id"));
+    expect(own.rows).toHaveLength(0);
+
+    await as("authenticated", ADMIN, (tx) => tx.query("update public.product_reviews set status = 'approved'"));
+    const edited = await submit(BUYER, 2, "Changed my mind");
+    expect(edited.rows[0].status).toBe("pending");
+    const count = await db.query("select count(*)::int as n from public.product_reviews where customer_id = $1", [BUYER]);
+    expect(count.rows[0]).toEqual({ n: 1 });
+  });
+});

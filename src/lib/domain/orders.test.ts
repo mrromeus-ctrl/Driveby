@@ -225,6 +225,7 @@ describe("WhatsApp messages", () => {
     total: "Total",
     pointsDiscount: "Reward points",
     codeDiscount: "Discount",
+    deliveryTime: "Time",
     payment: "Payment",
     paymentMethods: { cod: "Cash on delivery", bank_transfer: "Bank transfer", whatsapp: "To arrange in this chat" },
     name: "Name",

@@ -10,6 +10,7 @@ import { WhatsAppHandoff } from "@/components/store/WhatsAppHandoff";
 import { formatMoney } from "@/lib/domain/money";
 import { isWhatsAppHandoff } from "@/lib/domain/orders";
 import { isWhatsAppConfigured, moneyFormatOf } from "@/lib/domain/settings";
+import { formatSlot } from "@/lib/domain/slots";
 import type { Order } from "@/lib/domain/types";
 import { buildOrderMessage, whatsappUrl } from "@/lib/domain/whatsapp";
 import { getDictionary, intlLocaleOf } from "@/lib/i18n";
@@ -107,7 +108,12 @@ export default async function OrderPage({ params, searchParams }: Props) {
   );
 
   if (handoff) {
-    const message = buildOrderMessage(order, { storeName: settings.store.name, money, labels: t.whatsapp });
+    const message = buildOrderMessage(order, {
+      storeName: settings.store.name,
+      money,
+      labels: t.whatsapp,
+      timeZone: settings.slots.timezone,
+    });
     return (
       <Container className="pt-8 sm:pt-12">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14">
@@ -208,6 +214,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
               <h2 className="eyebrow mb-3">{t.order.deliveryTitle}</h2>
               <p className="font-medium">{order.customer.name}</p>
               {order.shippingMethod && <p className="text-ink-2">{order.shippingMethod.name}</p>}
+              {order.deliverySlot && (
+                <p className="font-medium" data-testid="order-slot">
+                  {formatSlot(order.deliverySlot, settings.slots.timezone, money.locale)}
+                </p>
+              )}
               {order.address ? (
                 <p className="text-ink-2">
                   {[order.address.line1, order.address.city, order.address.region, order.address.postalCode, order.address.country]

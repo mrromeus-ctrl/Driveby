@@ -1,6 +1,6 @@
 "use client";
 
-import { Brush, ExternalLink, Eye, FolderTree, Layers, LayoutDashboard, LogOut, Menu, Package, ReceiptText, Settings, TicketPercent, UsersRound, X } from "lucide-react";
+import { Brush, ExternalLink, Eye, FolderTree, Layers, LayoutDashboard, LogOut, Menu, MessageSquareText, Package, ReceiptText, Settings, TicketPercent, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -23,6 +23,7 @@ const NAV = [
   { href: "/admin/customers", label: "Customers", icon: UsersRound },
   { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/discounts", label: "Discounts", icon: TicketPercent },
+  { href: "/admin/reviews", label: "Reviews", icon: MessageSquareText },
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
   { href: "/admin/collections", label: "Collections", icon: Layers },
   { href: "/admin/storefront", label: "Storefront", icon: Brush },

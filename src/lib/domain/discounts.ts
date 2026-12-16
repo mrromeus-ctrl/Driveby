@@ -52,7 +52,16 @@ export function normalizeCode(value: unknown): string {
   return value.normalize("NFKC").toUpperCase().replace(/\s+/g, "").slice(0, 40);
 }
 
-export type DiscountProblem = "not_found" | "expired" | "minimum" | "used_up" | "already_used";
+export type DiscountProblem =
+  | "not_found"
+  | "expired"
+  | "minimum"
+  | "used_up"
+  | "already_used"
+  /** A refer-a-friend code, from someone who has ordered before. */
+  | "first_order"
+  /** A refer-a-friend code, used by its own owner. */
+  | "own_code";
 
 /** Why a code can't be used on this order right now, or null if it can. */
 export function discountProblem(

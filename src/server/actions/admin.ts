@@ -14,6 +14,7 @@ import {
 } from "@/lib/domain/admin-schemas";
 import { discountFormSchema, type DiscountCode } from "@/lib/domain/discounts";
 import { canTransition, isStaleHandoff, stockEffect } from "@/lib/domain/orders";
+import { REVIEW_STATUSES, type ReviewStatus } from "@/lib/domain/reviews";
 import { settingsSchema, type StoreSettings } from "@/lib/domain/settings";
 import type { Grouping, Order, OrderStatus, PaymentStatus, Product } from "@/lib/domain/types";
 import { adminOrThrow, UnauthorizedError } from "@/server/admin";
@@ -412,7 +413,7 @@ export async function deleteOrderAction(id: string): Promise<ActionResult> {
 
 /* -------------------------------------------------------------- settings */
 
-const sectionSchema = z.enum(["store", "contact", "social", "checkout", "shipping", "theme", "homepage", "policies", "rewards", "emails"]);
+const sectionSchema = z.enum(["store", "contact", "social", "checkout", "shipping", "theme", "homepage", "policies", "rewards", "emails", "slots"]);
 type SettingsSection = z.infer<typeof sectionSchema>;
 
 /** Saves one section of the settings, validating the document as a whole. */
@@ -547,6 +548,38 @@ export async function deleteDiscountAction(id: string): Promise<ActionResult> {
     const admin = await adminOrThrow();
     if (!admin.deleteDiscount) return { ok: false, error: "Discount codes need the store to be connected to Supabase." };
     await admin.deleteDiscount(id);
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/* ------------------------------------------------------------------ reviews */
+
+const reviewStatusSchema = z.enum(REVIEW_STATUSES);
+
+export async function setReviewStatusAction(id: string, status: ReviewStatus): Promise<ActionResult> {
+  if (!z.uuid().safeParse(id).success || !reviewStatusSchema.safeParse(status).success) {
+    return { ok: false, error: "Unknown review." };
+  }
+  try {
+    const admin = await adminOrThrow();
+    if (!admin.setReviewStatus) return { ok: false, error: "Reviews need the store to be connected to Supabase." };
+    await admin.setReviewStatus(id, status);
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function deleteReviewAction(id: string): Promise<ActionResult> {
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Unknown review." };
+  try {
+    const admin = await adminOrThrow();
+    if (!admin.deleteReview) return { ok: false, error: "Reviews need the store to be connected to Supabase." };
+    await admin.deleteReview(id);
     refresh();
     return { ok: true };
   } catch (error) {

@@ -21,6 +21,7 @@ import { checkFormToken } from "@/server/form-token";
 import { rateLimit } from "@/server/rate-limit";
 import { currentCustomer } from "@/server/customer";
 import { checkDiscount } from "@/server/discounts";
+import { checkSlot } from "@/server/slots";
 import { notifyOrderPlaced } from "@/server/emails";
 import { clientAddress, siteOrigin } from "@/server/request";
 import { getStorefront, getStorefrontFresh } from "@/server/storefront";
@@ -83,7 +84,11 @@ export async function checkDiscountAction(rawCode: unknown, contact: { email?: u
     phone: typeof contact.phone === "string" ? contact.phone.slice(0, 30) : "",
   });
   try {
-    const result = await checkDiscount(rawCode, { subtotal: Number.MAX_SAFE_INTEGER, shippingFee: 0, customerKeys: keys });
+    const result = await checkDiscount(
+      rawCode,
+      { subtotal: Number.MAX_SAFE_INTEGER, shippingFee: 0, customerKeys: keys },
+      settings.rewards,
+    );
     if (!result.ok) return result;
     const { code } = result;
     return { ok: true, code: code.code, kind: code.kind, value: code.value, minSubtotal: code.minSubtotal };
@@ -139,6 +144,10 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
     };
   }
 
+  // The delivery window must still be on offer, with room left.
+  const slot = await checkSlot(settings, input.deliverySlot);
+  if (!slot.ok) return { ok: false, errors: { deliverySlot: slot.error }, quote };
+
   // A signed-in shopper's order earns points, and may spend them. The
   // balance is the server's, never the browser's; the database checks it
   // again as it takes the points (see the customer_rewards migration).
@@ -147,17 +156,24 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
   // A discount code comes off first; the database checks its limits again
   // as it saves the order (see the discount_codes migration).
   let discount = null;
+  let referral: { referrerId: string; points: number } | null = null;
   if (input.discountCode.trim() !== "") {
     const check = await checkDiscount(input.discountCode, {
       subtotal: quote.subtotal,
       shippingFee: quote.shipping?.fee ?? 0,
       customerKeys: customerKeys(customer?.id ?? null, { email: input.email, phone: input.phone }),
-    }).catch((error) => {
+    }, settings.rewards).catch((error) => {
       console.error("[checkout] could not check a discount code:", error);
       return { ok: false as const, problem: "not_found" as const };
     });
     if (!check.ok) return { ok: false, errors: {}, message: "discount_invalid", discountProblem: check.problem, quote };
-    discount = { codeId: check.code.id, code: check.code.code, amount: check.amount, productPart: check.productPart };
+    discount = {
+      codeId: check.code.id || null,
+      code: check.code.code,
+      amount: check.amount,
+      productPart: check.productPart,
+    };
+    referral = check.referral;
   }
   const productsLeft = Math.max(0, quote.subtotal - (discount?.productPart ?? 0));
 
@@ -174,6 +190,8 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
         }
       : null,
     discount,
+    referral,
+    deliverySlot: slot.slot,
   });
 
   const token = randomToken();
@@ -196,7 +214,10 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
     if (error instanceof Error && /not enough points/i.test(error.message)) {
       return { ok: false, errors: {}, message: "points_changed" };
     }
-    if (error instanceof Error && /discount code/i.test(error.message)) {
+    if (error instanceof Error && /time slot full/i.test(error.message)) {
+      return { ok: false, errors: { deliverySlot: "slot_full" } };
+    }
+    if (error instanceof Error && /discount code|referral code/i.test(error.message)) {
       const problem: DiscountProblem = /expired/.test(error.message)
         ? "expired"
         : /used up/.test(error.message)
@@ -205,7 +226,11 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
             ? "minimum"
             : /already used/.test(error.message)
               ? "already_used"
-              : "not_found";
+              : /first order/.test(error.message)
+                ? "first_order"
+                : /own/.test(error.message)
+                  ? "own_code"
+                  : "not_found";
       return { ok: false, errors: {}, message: "discount_invalid", discountProblem: problem };
     }
     console.error("[checkout] order could not be saved:", error);

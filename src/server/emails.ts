@@ -1,4 +1,5 @@
 import "server-only";
+import { formatSlot } from "@/lib/domain/slots";
 import { formatMoney } from "@/lib/domain/money";
 import { moneyFormatOf, type StoreSettings } from "@/lib/domain/settings";
 import type { Order, OrderStatus } from "@/lib/domain/types";
@@ -130,6 +131,9 @@ function orderSummary(order: Order, settings: StoreSettings, english = false): B
         .join(", ")
     : "";
   const details: [string, string][] = [[labels.payment, labels.paymentMethods[order.paymentMethod]]];
+  if (order.deliverySlot) {
+    details.push([labels.deliveryTime, formatSlot(order.deliverySlot, settings.slots.timezone, moneyFormatOf(settings).locale)]);
+  }
   if (address) details.push([labels.address, address]);
 
   const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px 0 6px;border-collapse:collapse">

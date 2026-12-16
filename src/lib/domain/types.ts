@@ -1,5 +1,6 @@
 import type { OrderRewards } from "./rewards";
 import type { OrderDiscount } from "./discounts";
+import type { DeliverySlot } from "./slots";
 
 /**
  * ===========================================================================
@@ -203,8 +204,12 @@ export type Order = {
   stockReserved: boolean;
   /** Points used and earned, for orders placed while signed in. */
   rewards?: OrderRewards | null;
+  /** A refer-a-friend order: who shared the code and the points they get on completion. */
+  referral?: { referrerId: string; points: number; credited: boolean } | null;
   /** The discount code used, and what it took off. */
   discount?: OrderDiscount | null;
+  /** The delivery or pickup window chosen at checkout; none = as soon as possible. */
+  deliverySlot?: DeliverySlot | null;
   events: OrderEvent[];
   createdAt: string;
   updatedAt: string;

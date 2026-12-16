@@ -102,7 +102,7 @@ export function fromGrouping(grouping: Grouping): Row {
 }
 
 export const ORDER_COLUMNS =
-  "id, number, channel, status, payment_method, payment_status, currency, items, subtotal, shipping_fee, total, shipping_method, customer, address, customer_note, internal_note, stock_reserved, customer_id, points_redeemed, points_discount, points_to_earn, points_credited, discount_code_id, discount_code, discount_amount, events, created_at, updated_at";
+  "id, number, channel, status, payment_method, payment_status, currency, items, subtotal, shipping_fee, total, shipping_method, customer, address, customer_note, internal_note, stock_reserved, customer_id, points_redeemed, points_discount, points_to_earn, points_credited, discount_code_id, discount_code, discount_amount, referrer_id, referral_points, referral_credited, delivery_slot_start, delivery_slot_end, events, created_at, updated_at";
 
 export function toOrder(row: Row): Order {
   const customer = (row.customer ?? {}) as Partial<Order["customer"]>;
@@ -145,6 +145,16 @@ export function toOrder(row: Row): Order {
           amount: num(row.discount_amount),
         }
       : null,
+    referral: row.referrer_id
+      ? { referrerId: text(row.referrer_id), points: num(row.referral_points), credited: Boolean(row.referral_credited) }
+      : null,
+    deliverySlot:
+      row.delivery_slot_start && row.delivery_slot_end
+        ? {
+            start: new Date(text(row.delivery_slot_start)).toISOString(),
+            end: new Date(text(row.delivery_slot_end)).toISOString(),
+          }
+        : null,
     events: list(row.events),
     createdAt: text(row.created_at),
     updatedAt: text(row.updated_at),
@@ -174,6 +184,11 @@ export function fromNewOrder(order: NewOrder, accessTokenHash: string): Row {
     points_to_earn: order.rewards?.pointsToEarn ?? 0,
     discount_code_id: order.discount?.codeId ?? null,
     discount_amount: order.discount?.amount ?? 0,
+    discount_code: order.discount?.code ?? null,
+    referrer_id: order.referral?.referrerId ?? null,
+    referral_points: order.referral?.points ?? 0,
+    delivery_slot_start: order.deliverySlot?.start ?? null,
+    delivery_slot_end: order.deliverySlot?.end ?? null,
     events: order.events,
     access_token_hash: accessTokenHash,
   };

@@ -14,6 +14,8 @@ import type { CheckoutErrors } from "@/lib/domain/checkout";
 import { discountAmount, productDiscount, type DiscountProblem } from "@/lib/domain/discounts";
 import { bestRedemption, pointsToEarn, type Customer } from "@/lib/domain/rewards";
 import type { CheckoutMethod } from "@/lib/domain/settings";
+import { formatDay, formatWindowTime, localDay, type SlotWindow } from "@/lib/domain/slots";
+import { forgetReferral, rememberedReferral } from "@/lib/referral";
 import { checkDiscountAction, placeOrderAction, type DiscountReply } from "@/server/actions/storefront";
 import { CartLines } from "./CartLines";
 import { Receipt, ReceiptLine, ReceiptRule } from "./Receipt";
@@ -46,10 +48,13 @@ export function CheckoutForm({
   accounts = false,
   customer = null,
   discounts = false,
+  windows = [],
 }: {
   formToken: string;
   /** Whether the store has a discount code switched on (shows the code field). */
   discounts?: boolean;
+  /** Delivery time windows on offer (empty when the store doesn't use them). */
+  windows?: SlotWindow[];
   /** Whether shoppers can log in here (to earn and use points). */
   accounts?: boolean;
   /** The signed-in shopper, if any. */
@@ -65,6 +70,8 @@ export function CheckoutForm({
     customer ? { ...EMPTY, name: customer.name, email: customer.email } : EMPTY,
   );
   const [usePoints, setUsePoints] = useState(false);
+  const [slot, setSlot] = useState("");
+  const [slotDay, setSlotDay] = useState<string | null>(null);
   const [codeText, setCodeText] = useState("");
   const [applied, setApplied] = useState<Extract<DiscountReply, { ok: true }> | null>(null);
   const [codeProblem, setCodeProblem] = useState<DiscountProblem | "rate_limited" | null>(null);
@@ -80,6 +87,23 @@ export function CheckoutForm({
   useEffect(() => {
     mountedAt.current = performance.now();
   }, []);
+  // A friend's shared link (?ref=CODE) applies their code here by itself.
+  useEffect(() => {
+    if (!discounts) return;
+    const remembered = rememberedReferral();
+    if (!remembered) return;
+    let live = true;
+    checkDiscountAction(remembered)
+      .then((reply) => {
+        if (!live) return;
+        if (reply.ok) setApplied((current) => current ?? reply);
+        else if (reply.problem !== "rate_limited") forgetReferral();
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [discounts]);
 
   const shipping = config.shippingMethods.find((candidate) => candidate.id === shippingId) ?? null;
   const rewards = config.rewards;
@@ -154,15 +178,22 @@ export function CheckoutForm({
         lines,
         usePoints: Boolean(customer) && usePoints && redemption.points > 0,
         discountCode: applied && codeAmount > 0 ? applied.code : "",
+        deliverySlot: slot,
         formToken,
         company: String(form.get("company") ?? ""),
       });
       if (result.ok) {
         clearCart();
+        forgetReferral();
         router.push(result.orderUrl);
         return;
       }
       setErrors(result.errors);
+      if (result.errors.deliverySlot) {
+        // Fetch the windows again: the chosen one has gone or filled up.
+        setSlot("");
+        router.refresh();
+      }
       if (result.quote) setServerQuote({ quote: result.quote, over: liveQuote });
       if (result.message === "discount_invalid") {
         setApplied(null);
@@ -325,6 +356,22 @@ export function CheckoutForm({
             })}
           </div>
           {errors.shippingMethodId && <FieldError message={t.errors[errors.shippingMethodId]} />}
+
+          {config.slots.enabled && (
+            <SlotPicker
+              windows={windows}
+              asap={config.slots.asap}
+              timeZone={config.slots.timezone}
+              value={slot}
+              day={slotDay}
+              onDay={setSlotDay}
+              onChange={(value) => {
+                setSlot(value);
+                setErrors((current) => ({ ...current, deliverySlot: undefined }));
+              }}
+              error={errors.deliverySlot && t.errors[errors.deliverySlot]}
+            />
+          )}
 
           {shipping?.requiresAddress && (
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -497,6 +544,132 @@ export function CheckoutForm({
         </p>
       </div>
     </form>
+  );
+}
+
+function SlotPicker({
+  windows,
+  asap,
+  timeZone,
+  value,
+  day,
+  onDay,
+  onChange,
+  error,
+}: {
+  windows: SlotWindow[];
+  asap: boolean;
+  timeZone: string;
+  value: string;
+  day: string | null;
+  onDay: (day: string) => void;
+  onChange: (start: string) => void;
+  error?: string;
+}) {
+  const { t, config } = useStore();
+  const locale = config.money.locale;
+  const [choosing, setChoosing] = useState(!asap);
+  const days = [...new Set(windows.map((window) => window.day))];
+  const today = localDay(new Date(), timeZone);
+  const tomorrow = new Date(`${today}T12:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const dayName = (candidate: string) =>
+    candidate === today ? t.slots.today : candidate === tomorrow.toISOString().slice(0, 10) ? t.slots.tomorrow : formatDay(candidate, locale);
+  const shownDay = day && days.includes(day) ? day : days[0];
+  const shown = windows.filter((window) => window.day === shownDay);
+  const option = (selected: boolean) =>
+    `flex cursor-pointer items-start gap-4 rounded-card border p-4 transition-colors ${selected ? "border-ink bg-canvas" : "border-line hover:border-ink-3"}`;
+
+  return (
+    <fieldset className="mt-8" data-testid="slot-picker">
+      <legend className="mb-3 font-semibold">{t.slots.title}</legend>
+      {asap && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className={option(!choosing)}>
+            <input
+              type="radio"
+              name="when"
+              checked={!choosing}
+              onChange={() => {
+                setChoosing(false);
+                onChange("");
+              }}
+              className="mt-1 size-4 accent-[var(--accent)]"
+              data-testid="slot-asap"
+            />
+            <span>
+              <span className="block font-semibold">{t.slots.asap}</span>
+              <span className="block text-sm text-ink-2">{t.slots.asapText}</span>
+            </span>
+          </label>
+          <label className={option(choosing)}>
+            <input
+              type="radio"
+              name="when"
+              checked={choosing}
+              disabled={windows.length === 0}
+              onChange={() => setChoosing(true)}
+              className="mt-1 size-4 accent-[var(--accent)]"
+              data-testid="slot-choose"
+            />
+            <span>
+              <span className="block font-semibold">{t.slots.choose}</span>
+              {windows.length === 0 && <span className="block text-sm text-ink-2">{t.slots.none}</span>}
+            </span>
+          </label>
+        </div>
+      )}
+      {choosing && windows.length === 0 && !asap && <p className="text-sm text-ink-2">{t.slots.none}</p>}
+      {choosing && windows.length > 0 && (
+        <div className={asap ? "mt-4" : ""}>
+          {days.length > 1 && (
+            <div className="mb-3 flex gap-2 overflow-x-auto pb-1" role="tablist">
+              {days.map((candidate) => (
+                <button
+                  key={candidate}
+                  type="button"
+                  role="tab"
+                  aria-selected={candidate === shownDay}
+                  onClick={() => onDay(candidate)}
+                  className={`shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
+                    candidate === shownDay ? "border-ink bg-ink text-paper" : "border-line hover:border-ink-3"
+                  }`}
+                >
+                  {dayName(candidate)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+            role="radiogroup"
+            aria-label={shownDay ? t.slots.times(dayName(shownDay)) : undefined}
+          >
+            {shown.map((window) => {
+              const selected = value === window.start;
+              return (
+                <button
+                  key={window.start}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={window.full}
+                  onClick={() => onChange(window.start)}
+                  className={`rounded-[var(--radius-control)] border px-3 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                    selected ? "border-ink bg-canvas ring-1 ring-ink" : "border-line hover:border-ink-3"
+                  }`}
+                  data-testid="slot-window"
+                >
+                  {formatWindowTime(window, timeZone, locale)}
+                  {window.full && <span className="block text-xs font-normal text-ink-3">{t.slots.full}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {error && <FieldError message={error} />}
+    </fieldset>
   );
 }
 

@@ -90,6 +90,7 @@ await check("shoppers can't read customer accounts or points", async () => {
 });
 await check("shoppers can't read saved products", () => refused(shopper.from("wishlist_items").select("product_id").limit(1)));
 await check("shoppers can't read discount codes", () => refused(shopper.from("discount_codes").select("code").limit(1)));
+await check("shoppers can't read or write reviews directly", () => refused(shopper.from("product_reviews").select("id").limit(1)));
 await check("shoppers can't hand out reward points", () =>
   refused(shopper.rpc("create_customer", { p_user_id: "00000000-0000-0000-0000-000000000000", p_email: "x", p_name: "x", p_bonus: 1 })),
 );
@@ -144,6 +145,16 @@ if (created.error) {
       if (data.length > 0) return "discount codes are visible to customers";
       const insert = await refused(stranger.from("discount_codes").insert({ code: "CHECK100", kind: "percent", value: 100 }).select());
       return insert === true ? true : "a customer could create a discount code";
+    });
+    await check("signed-in customers can't review without a purchase or publish reviews", async () => {
+      const { data: product } = await shopper.from("products").select("id").eq("status", "active").limit(1).maybeSingle();
+      if (product) {
+        const { error } = await stranger.rpc("submit_review", { p_product_id: product.id, p_rating: 5, p_body: "check" });
+        if (!error) return "a customer reviewed a product they never received";
+      }
+      const { data, error } = await stranger.from("product_reviews").update({ status: "approved" }).neq("status", "approved").select("id");
+      if (error) return true;
+      return data.length === 0 ? true : "a customer could publish reviews";
     });
     await check("signed-in non-admins are not admins", async () => {
       const { data, error } = await stranger.rpc("is_admin");

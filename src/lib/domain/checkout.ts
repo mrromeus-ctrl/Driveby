@@ -3,6 +3,7 @@ import { MAX_CART_LINES, MAX_LINE_QUANTITY, type CartQuote } from "./cart";
 import { foldDigits } from "./phone";
 import type { OrderDiscount } from "./discounts";
 import type { Redemption } from "./rewards";
+import type { DeliverySlot } from "./slots";
 import { enabledCheckoutMethods, type CheckoutMethod, type StoreSettings } from "./settings";
 import type { Order, OrderEvent, OrderItem } from "./types";
 
@@ -46,6 +47,8 @@ export const checkoutSchema = z.object({
   usePoints: z.boolean().default(false),
   /** A discount code, as typed (checked on the server). */
   discountCode: z.string().max(40).default(""),
+  /** The start of the chosen time window, or "" for as soon as possible. */
+  deliverySlot: z.string().max(40).default(""),
   lines: z
     .array(
       z.object({
@@ -73,7 +76,10 @@ export type CheckoutErrorCode =
   | "too_long"
   | "cart_empty"
   | "cart_too_large"
-  | "cart_changed";
+  | "cart_changed"
+  | "slot_required"
+  | "slot_unavailable"
+  | "slot_full";
 
 export type CheckoutErrors = Partial<Record<keyof CheckoutInput | "form", CheckoutErrorCode>>;
 
@@ -135,6 +141,10 @@ export function buildOrder(
     rewards?: { customerId: string; redemption: Redemption; pointsToEarn: number } | null;
     /** A discount code that passed the checks; `productPart` is what it takes off the products. */
     discount?: (OrderDiscount & { productPart: number }) | null;
+    /** A refer-a-friend order: who shared the code, and the points they get on completion. */
+    referral?: { referrerId: string; points: number } | null;
+    /** A window that passed the checks; none = as soon as possible. */
+    deliverySlot?: DeliverySlot | null;
   },
 ): NewOrder {
   const rewards = options.rewards ?? null;
@@ -205,6 +215,8 @@ export function buildOrder(
         }
       : null,
     discount: code ? { codeId: code.codeId, code: code.code, amount: code.amount } : null,
+    referral: code && options.referral ? { ...options.referral, credited: false } : null,
+    deliverySlot: options.deliverySlot ? { start: options.deliverySlot.start, end: options.deliverySlot.end } : null,
     events: [created],
   };
 }

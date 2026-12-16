@@ -19,6 +19,8 @@ export type PublicConfig = {
   freeShippingThreshold: number | null;
   /** The reward rates, for showing points at checkout. */
   rewards: RewardsSettings;
+  /** Delivery time windows: whether they're on, ASAP allowed, the store's zone. */
+  slots: { enabled: boolean; asap: boolean; timezone: string };
 };
 
 export function publicConfigOf(settings: StoreSettings): PublicConfig {
@@ -34,5 +36,6 @@ export function publicConfigOf(settings: StoreSettings): PublicConfig {
     shippingMethods: settings.shipping.methods,
     freeShippingThreshold: settings.shipping.freeShippingThreshold,
     rewards: settings.rewards,
+    slots: { enabled: settings.slots.enabled, asap: settings.slots.asap, timezone: settings.slots.timezone },
   };
 }

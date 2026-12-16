@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Gift } from "lucide-react";
 import { Container } from "@/components/store/HomeSections";
+import { ReferralCard } from "@/components/store/Referral";
 import { formatMoney } from "@/lib/domain/money";
-import { pointsValue } from "@/lib/domain/rewards";
+import { pointsValue, referralsActive } from "@/lib/domain/rewards";
 import { moneyFormatOf } from "@/lib/domain/settings";
 import { getDictionary, intlLocaleOf } from "@/lib/i18n";
 import { customerSignOutAction } from "@/server/actions/account";
 import { currentCustomer, customerApiFor } from "@/server/customer";
+import { siteOrigin } from "@/server/request";
 import { getStorefront } from "@/server/storefront";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -37,6 +39,10 @@ export default async function AccountPage({ searchParams }: Props) {
   const date = new Intl.DateTimeFormat(intlLocaleOf(settings.store.language), { dateStyle: "medium" });
   const worth = pointsValue(customer.points, rules);
   const displayName = customer.name || customer.email;
+  const referral =
+    referralsActive(rules) && customer.referralCode
+      ? { code: customer.referralCode, link: `${await siteOrigin(settings)}/?ref=${customer.referralCode}` }
+      : null;
 
   return (
     <Container className="pt-8 pb-4 sm:pt-12">
@@ -63,30 +69,42 @@ export default async function AccountPage({ searchParams }: Props) {
       </div>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-12">
-        {rules.enabled && (
+        {(rules.enabled || referral) && (
           <section className="space-y-6">
-            <div className="rounded-card bg-accent p-6 text-accent-ink" data-testid="points-balance">
-              <p className="flex items-center gap-2 text-sm font-medium opacity-90">
-                <Gift size={17} strokeWidth={1.8} /> {t.account.pointsTitle}
-              </p>
-              <p className="display mt-3 text-5xl">{customer.points}</p>
-              <p className="mt-1 text-sm opacity-90">
-                {worth > 0
-                  ? t.account.pointsWorth(formatMoney(worth, money, "full"))
-                  : t.account.pointsToGo(rules.redeemPoints - (customer.points % rules.redeemPoints))}
-              </p>
-            </div>
-            <div className="rounded-card border border-line p-5">
-              <h2 className="font-semibold">{t.account.howItWorks}</h2>
-              <ul className="mt-3 space-y-2 text-sm leading-relaxed text-ink-2">
-                {rules.pointsPerUnit > 0 && (
-                  <li>{t.account.earnRule(rules.pointsPerUnit, formatMoney(1, money, "full"))}</li>
-                )}
-                <li>{t.account.redeemRule(rules.redeemPoints, formatMoney(rules.redeemValue, money, "full"))}</li>
-                {rules.signupBonus > 0 && <li>{t.account.signupRule(rules.signupBonus)}</li>}
-                <li>{t.account.earnWhen}</li>
-              </ul>
-            </div>
+            {rules.enabled && (
+              <>
+                <div className="rounded-card bg-accent p-6 text-accent-ink" data-testid="points-balance">
+                  <p className="flex items-center gap-2 text-sm font-medium opacity-90">
+                    <Gift size={17} strokeWidth={1.8} /> {t.account.pointsTitle}
+                  </p>
+                  <p className="display mt-3 text-5xl">{customer.points}</p>
+                  <p className="mt-1 text-sm opacity-90">
+                    {worth > 0
+                      ? t.account.pointsWorth(formatMoney(worth, money, "full"))
+                      : t.account.pointsToGo(rules.redeemPoints - (customer.points % rules.redeemPoints))}
+                  </p>
+                </div>
+                <div className="rounded-card border border-line p-5">
+                  <h2 className="font-semibold">{t.account.howItWorks}</h2>
+                  <ul className="mt-3 space-y-2 text-sm leading-relaxed text-ink-2">
+                    {rules.pointsPerUnit > 0 && (
+                      <li>{t.account.earnRule(rules.pointsPerUnit, formatMoney(1, money, "full"))}</li>
+                    )}
+                    <li>{t.account.redeemRule(rules.redeemPoints, formatMoney(rules.redeemValue, money, "full"))}</li>
+                    {rules.signupBonus > 0 && <li>{t.account.signupRule(rules.signupBonus)}</li>}
+                    <li>{t.account.earnWhen}</li>
+                  </ul>
+                </div>
+              </>
+            )}
+            {referral && (
+              <ReferralCard
+                code={referral.code}
+                link={referral.link}
+                percent={rules.referralPercent}
+                points={rules.referralPoints}
+              />
+            )}
           </section>
         )}
 

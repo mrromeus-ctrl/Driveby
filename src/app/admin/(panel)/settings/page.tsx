@@ -8,6 +8,7 @@ import {
   EmailsPanel,
   PoliciesPanel,
   RewardsPanel,
+  SlotsPanel,
   SocialPanel,
   StorePanel,
 } from "@/components/admin/SettingsForms";
@@ -24,6 +25,7 @@ const SECTIONS = [
   { id: "contact", label: "Contact and WhatsApp" },
   { id: "checkout", label: "Checkout and payment" },
   { id: "delivery", label: "Delivery" },
+  { id: "slots", label: "Delivery times" },
   { id: "rewards", label: "Accounts and rewards" },
   { id: "emails", label: "Emails" },
   { id: "pages", label: "Pages" },
@@ -62,6 +64,7 @@ export default async function SettingsPage() {
             <ContactPanel />
             <CheckoutPanel />
             <DeliveryPanel />
+            <SlotsPanel />
             <RewardsPanel accountsAvailable={getBackend().kind === "supabase"} />
             <EmailsPanel transport={emailTransport()} preview={admin.preview} />
             <PoliciesPanel />

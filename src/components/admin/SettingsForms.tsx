@@ -566,6 +566,224 @@ export function DeliveryPanel() {
   );
 }
 
+/* --------------------------------------------------------- delivery times */
+
+type SlotsDraft = {
+  enabled: boolean;
+  asap: boolean;
+  timezone: string;
+  days: number[];
+  opens: string;
+  closes: string;
+  windowMinutes: string;
+  limited: boolean;
+  capacity: string;
+  daysAhead: string;
+  leadMinutes: string;
+};
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WINDOW_CHOICES = [
+  ["30", "30 minutes"],
+  ["60", "1 hour"],
+  ["90", "1½ hours"],
+  ["120", "2 hours"],
+  ["180", "3 hours"],
+  ["240", "4 hours"],
+] as const;
+const LEAD_CHOICES = [
+  ["0", "No notice"],
+  ["30", "30 minutes"],
+  ["60", "1 hour"],
+  ["120", "2 hours"],
+  ["240", "4 hours"],
+  ["1440", "1 day"],
+] as const;
+
+function timeZones(current: string): string[] {
+  let zones: string[] = [];
+  try {
+    zones = Intl.supportedValuesOf("timeZone");
+  } catch {
+    zones = [];
+  }
+  return [...new Set([current, "UTC", ...zones])];
+}
+
+export function SlotsPanel() {
+  const form = useSettingsDraft<SlotsDraft>({
+    read: (settings) => ({
+      enabled: settings.slots.enabled,
+      asap: settings.slots.asap,
+      timezone: settings.slots.timezone,
+      days: settings.slots.days,
+      opens: settings.slots.opens,
+      closes: settings.slots.closes,
+      windowMinutes: String(settings.slots.windowMinutes),
+      limited: settings.slots.capacity !== null,
+      capacity: settings.slots.capacity === null ? "" : String(settings.slots.capacity),
+      daysAhead: String(settings.slots.daysAhead),
+      leadMinutes: String(settings.slots.leadMinutes),
+    }),
+    write: (draft) => ({
+      section: "slots",
+      value: {
+        enabled: draft.enabled,
+        asap: draft.asap,
+        timezone: draft.timezone,
+        days: draft.days,
+        opens: draft.opens,
+        closes: draft.closes,
+        windowMinutes: Number(draft.windowMinutes),
+        capacity: draft.limited ? Number(draft.capacity) : null,
+        daysAhead: Number(draft.daysAhead),
+        leadMinutes: Number(draft.leadMinutes),
+      },
+    }),
+    validate: (draft) => {
+      const problems: Record<string, string> = {};
+      if (draft.enabled && draft.days.length === 0) problems.days = "Choose at least one day";
+      if (!/^\d\d:\d\d$/.test(draft.opens)) problems.opens = "Enter an opening time";
+      if (!/^\d\d:\d\d$/.test(draft.closes)) problems.closes = "Enter a closing time";
+      else if (draft.closes <= draft.opens) problems.closes = "Closing time must be after opening time";
+      if (draft.limited && !isWhole(draft.capacity, 1)) problems.capacity = "Enter a whole number, at least 1";
+      return problems;
+    },
+    saved: "Delivery times saved",
+  });
+  const { draft, patch, errors } = form;
+
+  return (
+    <SettingsPanel
+      id="slots"
+      title="Delivery times"
+      description="Let shoppers choose when their order arrives (or is ready for pickup): as soon as possible, or a time window during your hours."
+      dirty={form.dirty}
+      busy={form.busy}
+      onSave={form.save}
+      onReset={form.reset}
+      testId="settings-slots"
+    >
+      <div className="space-y-6">
+        <Toggle
+          checked={draft.enabled}
+          onChange={(value) =>
+            patch({
+              enabled: value,
+              // First time on: start from this computer's time zone.
+              ...(value && draft.timezone === "UTC" ? { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } : {}),
+            })
+          }
+          label="Time windows at checkout"
+          description="Shoppers pick a window like 6:00–7:00 PM. You see it on the order, in your order email and in WhatsApp messages."
+        />
+        {draft.enabled && (
+          <>
+            <Toggle
+              checked={draft.asap}
+              onChange={(value) => patch({ asap: value })}
+              label="Also offer “As soon as possible”"
+              description="Turn off to make every shopper pick a window."
+            />
+            <SelectField
+              label="Your time zone"
+              value={draft.timezone}
+              error={errors.timezone}
+              onChange={(event) => patch({ timezone: event.target.value })}
+              hint="Your hours below are in this time zone, wherever shoppers are."
+            >
+              {timeZones(draft.timezone).map((zone) => (
+                <option key={zone} value={zone}>
+                  {zone.replaceAll("_", " ")}
+                </option>
+              ))}
+            </SelectField>
+            <div>
+              <p className="mb-2 text-sm font-medium">Days you deliver</p>
+              <div className="flex flex-wrap gap-2">
+                {WEEKDAYS.map((label, day) => {
+                  const on = draft.days.includes(day);
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        patch({ days: on ? draft.days.filter((candidate) => candidate !== day) : [...draft.days, day].sort() })
+                      }
+                      className={`h-9 min-w-12 rounded-full border px-3 text-sm font-medium transition-colors ${
+                        on ? "border-ink bg-ink text-paper" : "border-line-strong text-ink-2 hover:border-ink"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              {errors.days && <p className="mt-1.5 text-xs font-medium text-danger">{errors.days}</p>}
+            </div>
+            <div className="grid gap-5 sm:grid-cols-3">
+              <TextField label="Opens" type="time" value={draft.opens} error={errors.opens} onChange={(event) => patch({ opens: event.target.value })} />
+              <TextField label="Closes" type="time" value={draft.closes} error={errors.closes} onChange={(event) => patch({ closes: event.target.value })} />
+              <SelectField label="Window length" value={draft.windowMinutes} onChange={(event) => patch({ windowMinutes: event.target.value })}>
+                {WINDOW_CHOICES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                label="Days shoppers can book ahead"
+                value={draft.daysAhead}
+                onChange={(event) => patch({ daysAhead: event.target.value })}
+              >
+                <option value="0">Today only</option>
+                {Array.from({ length: 13 }, (_, index) => (
+                  <option key={index + 1} value={String(index + 1)}>
+                    Today + {index + 1} {index === 0 ? "day" : "days"}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                label="Notice needed"
+                value={draft.leadMinutes}
+                onChange={(event) => patch({ leadMinutes: event.target.value })}
+                hint="How soon a window can start after the order."
+              >
+                {(LEAD_CHOICES.some(([value]) => value === draft.leadMinutes)
+                  ? LEAD_CHOICES
+                  : [...LEAD_CHOICES, [draft.leadMinutes, `${draft.leadMinutes} minutes`] as const]
+                ).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            <Toggle
+              checked={draft.limited}
+              onChange={(value) => patch({ limited: value, capacity: draft.capacity || "5" })}
+              label="Limit orders per window"
+              description="Once a window has this many orders it shows as Full. Cancelled orders free their place."
+            />
+            {draft.limited && (
+              <TextField
+                label="Orders per window"
+                inputMode="numeric"
+                className="max-w-56"
+                value={draft.capacity}
+                suffix="orders"
+                error={errors.capacity}
+                onChange={(event) => patch({ capacity: event.target.value })}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </SettingsPanel>
+  );
+}
+
 /* --------------------------------------------------------------- policies */
 
 const POLICY_FIELDS = [
@@ -751,6 +969,9 @@ type RewardsDraft = {
   signupBonus: string;
   redeemPoints: string;
   redeemValue: string;
+  referralsEnabled: boolean;
+  referralPercent: string;
+  referralPoints: string;
 };
 
 const isWhole = (value: string, min: number) => /^\d+$/.test(value.trim()) && Number(value) >= min;
@@ -766,6 +987,9 @@ export function RewardsPanel({ accountsAvailable }: { accountsAvailable: boolean
       signupBonus: String(settings.rewards.signupBonus),
       redeemPoints: String(settings.rewards.redeemPoints),
       redeemValue: String(settings.rewards.redeemValue),
+      referralsEnabled: settings.rewards.referralsEnabled,
+      referralPercent: String(settings.rewards.referralPercent),
+      referralPoints: String(settings.rewards.referralPoints),
     }),
     write: (draft) => ({
       section: "rewards",
@@ -776,6 +1000,9 @@ export function RewardsPanel({ accountsAvailable }: { accountsAvailable: boolean
         signupBonus: Number(draft.signupBonus),
         redeemPoints: Number(draft.redeemPoints),
         redeemValue: amount(draft.redeemValue),
+        referralsEnabled: draft.referralsEnabled,
+        referralPercent: Number(draft.referralPercent),
+        referralPoints: Number(draft.referralPoints),
       },
     }),
     validate: (draft) => {
@@ -784,6 +1011,10 @@ export function RewardsPanel({ accountsAvailable }: { accountsAvailable: boolean
       if (!isWhole(draft.signupBonus, 0)) problems.signupBonus = "Enter a whole number — 0 for no bonus";
       if (!isWhole(draft.redeemPoints, 1)) problems.redeemPoints = "Enter a whole number of points, at least 1";
       if (!(isAmount(draft.redeemValue) && amount(draft.redeemValue) > 0)) problems.redeemValue = "Enter an amount above 0";
+      if (!(isWhole(draft.referralPercent, 1) && Number(draft.referralPercent) <= 100)) {
+        problems.referralPercent = "Enter a whole number from 1 to 100";
+      }
+      if (!isWhole(draft.referralPoints, 0)) problems.referralPoints = "Enter a whole number — 0 for no points";
       return problems;
     },
     saved: "Customer accounts and rewards saved",
@@ -863,6 +1094,38 @@ export function RewardsPanel({ accountsAvailable }: { accountsAvailable: boolean
             {(amount(draft.redeemValue) * 2).toFixed(2)} {currency} off their next order. Rate changes apply to new orders
             only.
           </p>
+        )}
+        {draft.enabled && draft.accountsEnabled && (
+          <div className="space-y-5 border-t border-line pt-5">
+            <Toggle
+              checked={draft.referralsEnabled}
+              onChange={(value) => patch({ referralsEnabled: value })}
+              label="Refer a friend"
+              description="Every customer gets a personal code and link on their account page. A friend who uses it gets money off their first order, and the customer who shared it earns points once you mark that order Completed."
+            />
+            {draft.referralsEnabled && (
+              <div className="grid gap-5 md:grid-cols-2">
+                <TextField
+                  label="Friend's discount"
+                  inputMode="numeric"
+                  value={draft.referralPercent}
+                  suffix="% off"
+                  error={errors.referralPercent}
+                  hint="Off the products of their first order. It can't be combined with a discount code."
+                  onChange={(event) => patch({ referralPercent: event.target.value })}
+                />
+                <TextField
+                  label="Points for sharing"
+                  inputMode="numeric"
+                  value={draft.referralPoints}
+                  suffix="points"
+                  error={errors.referralPoints}
+                  hint="For each friend whose first order is completed."
+                  onChange={(event) => patch({ referralPoints: event.target.value })}
+                />
+              </div>
+            )}
+          </div>
         )}
       </div>
     </SettingsPanel>

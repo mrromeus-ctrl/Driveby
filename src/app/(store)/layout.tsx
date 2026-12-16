@@ -8,6 +8,8 @@ import { DemoBar } from "@/components/store/Demo";
 import { Footer } from "@/components/store/Footer";
 import { AnnouncementBar, Header } from "@/components/store/Header";
 import { SavedSync } from "@/components/store/Saved";
+import { ReferralCapture } from "@/components/store/Referral";
+import { referralsActive } from "@/lib/domain/rewards";
 import { StoreProvider } from "@/components/store/StoreProvider";
 import { visibleCategories, visibleCollections } from "@/lib/domain/catalog-query";
 import { directionOf, getDictionary } from "@/lib/i18n";
@@ -107,6 +109,7 @@ export default async function StoreLayout({ children }: { children: ReactNode })
           <Footer settings={settings} categories={categories} t={t} hasDemoContent={hasDemoContent} />
           <CartDrawer />
           <SavedSync signedIn={signedIn} />
+          {referralsActive(settings.rewards) && <ReferralCapture />}
         </StoreProvider>
       </body>
     </html>

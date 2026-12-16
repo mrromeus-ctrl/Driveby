@@ -6,15 +6,18 @@ import { notFound } from "next/navigation";
 import { WhatsAppIcon } from "@/components/icons/brands";
 import { Container, ProductRow } from "@/components/store/HomeSections";
 import { ProductView } from "@/components/store/ProductView";
+import { ReviewForm, Stars } from "@/components/store/Reviews";
 import { RichText } from "@/components/store/RichText";
 import { buttonClass } from "@/components/ui/button";
 import { sortProducts, storefrontProducts } from "@/lib/domain/catalog-query";
 import { formatMoney } from "@/lib/domain/money";
+import { ratingBreakdown } from "@/lib/domain/reviews";
 import { isVariantInStock, primaryImage } from "@/lib/domain/product";
 import { enabledCheckoutMethods, moneyFormatOf } from "@/lib/domain/settings";
 import type { Product } from "@/lib/domain/types";
 import { getDictionary } from "@/lib/i18n";
 import { siteOrigin } from "@/server/request";
+import { productReviews } from "@/server/reviews";
 import { getStorefront } from "@/server/storefront";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ variant?: string | string[] }> };
@@ -97,6 +100,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
 
   /* --------------------------------------------------- structured data */
   const prices = product.variants.map((variant) => variant.price);
+  const reviews = await productReviews(product.id);
   const available = product.variants.some((variant) => isVariantInStock(product, variant));
   const jsonLd = {
     "@context": "https://schema.org",
@@ -115,7 +119,19 @@ export default async function ProductPage({ params, searchParams }: Props) {
       availability: available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       url: `${origin}/products/${product.slug}`,
     },
+    ...(reviews && reviews.summary.count > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: reviews.summary.average,
+            reviewCount: reviews.summary.count,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
   };
+  const reviewDate = new Intl.DateTimeFormat(money.locale, { dateStyle: "medium" });
 
   /* ---------------------------------------------- delivery and payment */
   const threshold = settings.shipping.freeShippingThreshold;
@@ -224,6 +240,65 @@ export default async function ProductPage({ params, searchParams }: Props) {
           </div>
         </ProductView>
       </Container>
+
+      {reviews && (
+        <Container className="pt-16">
+          <section id="reviews" aria-labelledby="reviews-title" className="border-t border-line pt-10" data-testid="reviews">
+            <div className="grid gap-10 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-14">
+              <div>
+                <h2 id="reviews-title" className="display text-2xl">
+                  {t.reviews.title}
+                </h2>
+                {reviews.summary.count > 0 ? (
+                  <>
+                    <p className="mt-4 flex items-center gap-3">
+                      <span className="display text-4xl">{reviews.summary.average.toFixed(1)}</span>
+                      <span>
+                        <Stars rating={reviews.summary.average} label={t.reviews.average(reviews.summary.average.toFixed(1))} />
+                        <span className="block text-sm text-ink-3">{t.reviews.count(reviews.summary.count)}</span>
+                      </span>
+                    </p>
+                    <ul className="mt-5 space-y-1.5 text-sm">
+                      {ratingBreakdown(reviews.ratings).map((row) => (
+                        <li key={row.stars} className="flex items-center gap-3">
+                          <span className="w-14 shrink-0 text-ink-2">{t.reviews.stars(row.stars)}</span>
+                          <span className="h-2 flex-1 overflow-hidden rounded-full bg-canvas">
+                            <span
+                              className="block h-full rounded-full bg-accent"
+                              style={{ width: `${(row.count / reviews.summary.count) * 100}%` }}
+                            />
+                          </span>
+                          <span className="w-6 text-end font-mono text-xs text-ink-3">{row.count}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="mt-3 text-sm text-ink-3">{t.reviews.empty}</p>
+                )}
+                <div className="mt-6">
+                  <ReviewForm productId={product.id} />
+                </div>
+              </div>
+              {reviews.reviews.length > 0 && (
+                <ul className="divide-y divide-line">
+                  {reviews.reviews.map((review) => (
+                    <li key={review.id} className="py-5 first:pt-0">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <Stars rating={review.rating} size={15} label={t.reviews.stars(review.rating)} />
+                        <span className="text-sm font-semibold">{review.author}</span>
+                        <span className="text-xs font-medium text-accent-text">{t.reviews.verified}</span>
+                        <span className="text-xs text-ink-3">{reviewDate.format(new Date(review.createdAt))}</span>
+                      </div>
+                      {review.body && <p className="mt-2 whitespace-pre-line text-[0.95rem] leading-relaxed text-ink-2">{review.body}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        </Container>
+      )}
 
       <ProductRow title={t.product.related} products={alternatives} money={money} t={t} />
     </>

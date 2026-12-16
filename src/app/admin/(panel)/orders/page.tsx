@@ -1,4 +1,5 @@
 import { ReceiptText, Search } from "lucide-react";
+import { formatSlot } from "@/lib/domain/slots";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChannelBadge, formatRelative, OrderStatusPill, PaymentPill } from "@/components/admin/OrderBits";
@@ -141,6 +142,11 @@ export default async function OrdersPage({ searchParams }: Props) {
                         <ChannelBadge channel={order.channel} />
                         {order.customer.phone && <span dir="ltr">{order.customer.phone}</span>}
                       </div>
+                      {order.deliverySlot && (
+                        <p className="mt-1 text-xs font-medium text-accent-text">
+                          {formatSlot(order.deliverySlot, settings.slots.timezone, "en")}
+                        </p>
+                      )}
                     </td>
                     <td className="px-3 py-3.5 align-top">
                       <OrderStatusPill status={order.status} />

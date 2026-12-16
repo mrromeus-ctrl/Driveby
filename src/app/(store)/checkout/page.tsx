@@ -6,6 +6,7 @@ import { Container } from "@/components/store/HomeSections";
 import { getDictionary } from "@/lib/i18n";
 import { currentCustomer, customerApiFor } from "@/server/customer";
 import { discountsOffered } from "@/server/discounts";
+import { offeredWindows } from "@/server/slots";
 import { publicDemoMode } from "@/server/env";
 import { issueFormToken } from "@/server/form-token";
 import { getStorefront } from "@/server/storefront";
@@ -31,7 +32,8 @@ export default async function CheckoutPage() {
         formToken={await issueFormToken()}
         accounts={customerApiFor(settings) !== null}
         customer={await currentCustomer(settings)}
-        discounts={await discountsOffered()}
+        discounts={await discountsOffered(settings.rewards)}
+        windows={await offeredWindows(settings)}
       />
     </Container>
   );
