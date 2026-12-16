@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { WhatsAppIcon } from "@/components/icons/brands";
 import { buttonClass } from "@/components/ui/button";
 import { addToCart, setCartDrawer } from "@/lib/cart/store";
+import { SaveButton } from "./Saved";
 import { MAX_LINE_QUANTITY } from "@/lib/domain/cart";
 import { discountPercent } from "@/lib/domain/money";
 import {
@@ -265,6 +266,7 @@ export function ProductView({ product, productUrl, category, variantId = null, c
               t.product.addToCart
             )}
           </button>
+          <SaveButton productId={product.id} productName={product.name} variant="page" />
         </div>
 
         {inquiry && (

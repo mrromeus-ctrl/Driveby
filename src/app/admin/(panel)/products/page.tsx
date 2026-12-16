@@ -18,6 +18,7 @@ const VIEWS = [
   { key: "draft", label: "Drafts" },
   { key: "archived", label: "Archived" },
   { key: "stock", label: "Low or out of stock" },
+  { key: "saved", label: "Most saved" },
 ] as const;
 
 type Props = { searchParams: Promise<{ view?: string; q?: string }> };
@@ -25,29 +26,34 @@ type Props = { searchParams: Promise<{ view?: string; q?: string }> };
 export default async function ProductsPage({ searchParams }: Props) {
   const params = await searchParams;
   const admin = await requireAdmin();
-  const [catalog, settings] = await Promise.all([admin.loadCatalog(), admin.loadSettings()]);
+  const [catalog, settings, saves] = await Promise.all([
+    admin.loadCatalog(),
+    admin.loadSettings(),
+    // Shoppers' saved products; none before the wishlist is set up.
+    admin.wishlistCounts ? admin.wishlistCounts().catch(() => ({}) as Record<string, number>) : Promise.resolve({} as Record<string, number>),
+  ]);
+  const savedBy = (product: Product) => saves[product.id] ?? 0;
   const money = { currency: settings.store.currency, locale: "en" };
   const view = VIEWS.find((candidate) => candidate.key === params.view) ?? VIEWS[0];
   const query = params.q?.trim() ?? "";
   const categoryName = new Map(catalog.categories.map((category) => [category.id, category.name]));
 
-  const inView = (product: Product) =>
-    view.key === "all" ? true : view.key === "stock" ? product.status === "active" && stockIssue(product) !== null : product.status === view.key;
-  const base = catalog.products.filter(inView);
+  const inViewOf = (key: (typeof VIEWS)[number]["key"]) => (product: Product) =>
+    key === "all"
+      ? true
+      : key === "stock"
+        ? product.status === "active" && stockIssue(product) !== null
+        : key === "saved"
+          ? savedBy(product) > 0
+          : product.status === key;
+  const base = catalog.products.filter(inViewOf(view.key));
   const products = query
     ? searchProducts(base, query, catalog.categories)
-    : [...base].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    : view.key === "saved"
+      ? [...base].sort((a, b) => savedBy(b) - savedBy(a) || a.name.localeCompare(b.name))
+      : [...base].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const counts = Object.fromEntries(
-    VIEWS.map((candidate) => [
-      candidate.key,
-      catalog.products.filter((product) =>
-        candidate.key === "all"
-          ? true
-          : candidate.key === "stock"
-            ? product.status === "active" && stockIssue(product) !== null
-            : product.status === candidate.key,
-      ).length,
-    ]),
+    VIEWS.map((candidate) => [candidate.key, catalog.products.filter(inViewOf(candidate.key)).length]),
   );
 
   return (
@@ -108,7 +114,9 @@ export default async function ProductsPage({ searchParams }: Props) {
               ? "Give it a name, a price and a photo — it's live in your store the moment you save."
               : query
                 ? "Nothing matches that search."
-                : "Products in this state will appear here."}
+                : view.key === "saved"
+                  ? "When shoppers tap the heart on a product, it shows up here with how many saved it."
+                  : "Products in this state will appear here."}
           </EmptyState>
         ) : (
           <ul className="divide-y divide-line">
@@ -131,6 +139,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                         {[
                           categoryName.get(product.categoryId ?? "") ?? "No category",
                           product.variants.length > 1 ? `${product.variants.length} variants` : null,
+                          savedBy(product) > 0 ? `Saved by ${savedBy(product)}` : null,
                         ]
                           .filter(Boolean)
                           .join(" · ")}

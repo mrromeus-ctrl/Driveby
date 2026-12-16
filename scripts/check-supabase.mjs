@@ -88,6 +88,7 @@ await check("shoppers can't read customer accounts or points", async () => {
   const events = await refused(shopper.from("reward_events").select("id").limit(1));
   return customers === true && events === true ? true : "customer data is readable without signing in";
 });
+await check("shoppers can't read saved products", () => refused(shopper.from("wishlist_items").select("product_id").limit(1)));
 await check("shoppers can't hand out reward points", () =>
   refused(shopper.rpc("create_customer", { p_user_id: "00000000-0000-0000-0000-000000000000", p_email: "x", p_name: "x", p_bonus: 1 })),
 );
@@ -130,6 +131,11 @@ if (created.error) {
       const { data, error } = await stranger.from("customers").select("user_id");
       if (error) return error.message;
       return data.every((row) => row.user_id === created.data.user.id) ? true : "other customers' accounts are visible";
+    });
+    await check("signed-in customers see only their own saved products", async () => {
+      const { data, error } = await stranger.from("wishlist_items").select("user_id");
+      if (error) return error.message;
+      return data.every((row) => row.user_id === created.data.user.id) ? true : "other customers' saved products are visible";
     });
     await check("signed-in non-admins are not admins", async () => {
       const { data, error } = await stranger.rpc("is_admin");

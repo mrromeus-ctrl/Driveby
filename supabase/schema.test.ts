@@ -464,3 +464,47 @@ describe("customer accounts and reward points", () => {
     expect(result.rows[0]).toEqual({ points_redeemed: 0, points_to_earn: 0 });
   });
 });
+
+describe("wishlist", () => {
+  const SAVER = "00000000-0000-4000-8000-00000000c002";
+  const OTHER = "00000000-0000-4000-8000-00000000c003";
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users (id, email) values ($1, 'saver@mail.example'), ($2, 'other@mail.example')", [SAVER, OTHER]);
+    await as("service_role", null, (tx) => tx.query("select public.create_customer($1, 'saver@mail.example', 'S', 0)", [SAVER]));
+    await as("service_role", null, (tx) => tx.query("select public.create_customer($1, 'other@mail.example', 'O', 0)", [OTHER]));
+  });
+
+  const save = (user: string, product: string) =>
+    as("authenticated", user, (tx) => tx.query("insert into public.wishlist_items (user_id, product_id) values ($1, $2)", [user, product]));
+
+  it("lets a customer save a published product and see only their own list", async () => {
+    await save(SAVER, PRODUCT);
+    await save(OTHER, PRODUCT);
+    const own = await as("authenticated", SAVER, (tx) => tx.query<{ user_id: string }>("select user_id from public.wishlist_items"));
+    expect(own.rows).toEqual([{ user_id: SAVER }]);
+  });
+
+  it("refuses drafts, other people's lists and guests", async () => {
+    expect(await failure(save(SAVER, DRAFT))).toMatch(/row-level security/);
+    expect(
+      await failure(
+        as("authenticated", SAVER, (tx) => tx.query("insert into public.wishlist_items (user_id, product_id) values ($1, $2)", [OTHER, PRODUCT])),
+      ),
+    ).toMatch(/row-level security/);
+    const removed = await as("authenticated", SAVER, (tx) => tx.query("delete from public.wishlist_items where user_id = $1", [OTHER]));
+    expect(removed.affectedRows ?? 0).toBe(0);
+    expect(await failure(as("anon", null, (tx) => tx.query("select * from public.wishlist_items")))).toMatch(/permission denied/);
+    expect(await failure(as("anon", null, (tx) => tx.query("select * from public.wishlist_counts()")))).toMatch(/permission denied/);
+  });
+
+  it("gives the admin store-wide counts, and lets a customer remove their own", async () => {
+    const counts = await as("authenticated", ADMIN, (tx) =>
+      tx.query<{ product_id: string; saves: number }>("select product_id, saves::int as saves from public.wishlist_counts()"),
+    );
+    expect(counts.rows).toEqual([{ product_id: PRODUCT, saves: 2 }]);
+    await as("authenticated", SAVER, (tx) => tx.query("delete from public.wishlist_items where product_id = $1", [PRODUCT]));
+    const left = await db.query<{ n: number }>("select count(*)::int as n from public.wishlist_items");
+    expect(left.rows[0].n).toBe(1);
+  });
+});

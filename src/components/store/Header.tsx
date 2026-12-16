@@ -5,6 +5,7 @@ import type { StoreSettings } from "@/lib/domain/settings";
 import type { Category, Collection } from "@/lib/domain/types";
 import type { Dictionary } from "@/lib/i18n";
 import { CartButton, MobileMenu, SearchButton } from "./HeaderControls";
+import { SavedLink } from "./Saved";
 
 /**
  * Announcement band, then the header: menu (mobile), wordmark, the first few
@@ -103,6 +104,7 @@ export function Header({
         </nav>
         <div className="flex items-center justify-end gap-0.5">
           <SearchButton />
+          <SavedLink />
           {accounts && (
             <Link
               href="/account"

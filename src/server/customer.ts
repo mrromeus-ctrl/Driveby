@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { cache } from "react";
 import type { Customer } from "@/lib/domain/rewards";
 import type { StoreSettings } from "@/lib/domain/settings";
@@ -32,3 +33,17 @@ export const currentCustomer = cache(async (settings: StoreSettings): Promise<Cu
     return null;
   }
 });
+
+/**
+ * Whether this request carries a sign-in session, judged from the cookie
+ * alone (no network call), so every page can tell the browser cheaply. The
+ * session itself is verified only where it is used.
+ */
+export async function hasSessionCookie(): Promise<boolean> {
+  try {
+    const store = await cookies();
+    return store.getAll().some((cookie) => /^sb-.+-auth-token(\.\d+)?$/.test(cookie.name) && cookie.value !== "");
+  } catch {
+    return false;
+  }
+}

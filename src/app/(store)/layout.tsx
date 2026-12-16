@@ -7,12 +7,13 @@ import { CartDrawer } from "@/components/store/CartDrawer";
 import { DemoBar } from "@/components/store/Demo";
 import { Footer } from "@/components/store/Footer";
 import { AnnouncementBar, Header } from "@/components/store/Header";
+import { SavedSync } from "@/components/store/Saved";
 import { StoreProvider } from "@/components/store/StoreProvider";
 import { visibleCategories, visibleCollections } from "@/lib/domain/catalog-query";
 import { directionOf, getDictionary } from "@/lib/i18n";
 import { publicConfigOf } from "@/lib/public-config";
 import { themeStyle } from "@/lib/theme";
-import { customerApiFor } from "@/server/customer";
+import { customerApiFor, hasSessionCookie } from "@/server/customer";
 import { publicDemoMode } from "@/server/env";
 import { siteOrigin } from "@/server/request";
 import { getStorefront } from "@/server/storefront";
@@ -72,6 +73,8 @@ export default async function StoreLayout({ children }: { children: ReactNode })
   const categories = visibleCategories(catalog);
   const collections = visibleCollections(catalog);
   const hasDemoContent = catalog.products.some((product) => product.isDemo && product.status === "active");
+  const accounts = customerApiFor(settings) !== null;
+  const signedIn = accounts && (await hasSessionCookie());
 
   return (
     <html
@@ -96,13 +99,14 @@ export default async function StoreLayout({ children }: { children: ReactNode })
             categories={categories}
             collections={collections}
             t={t}
-            accounts={customerApiFor(settings) !== null}
+            accounts={accounts}
           />
           <main id="main" className="flex-1">
             {children}
           </main>
           <Footer settings={settings} categories={categories} t={t} hasDemoContent={hasDemoContent} />
           <CartDrawer />
+          <SavedSync signedIn={signedIn} />
         </StoreProvider>
       </body>
     </html>

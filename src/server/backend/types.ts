@@ -114,6 +114,8 @@ export interface AdminApi {
 
   /** Shopper accounts and their points, newest first; absent without accounts. */
   listCustomers?(filter: { search?: string; limit: number; offset: number }): Promise<{ customers: CustomerSummary[]; total: number }>;
+  /** How many shopper accounts saved each product (product id → count); absent without accounts. */
+  wishlistCounts?(): Promise<Record<string, number>>;
 }
 
 export type SetupState =
@@ -167,6 +169,11 @@ export interface CustomerApi {
   passwordResetToken(email: string): Promise<{ tokenHash: string; email: string; name: string } | null>;
   /** Uses a reset token: signs the shopper in and sets their new password. */
   resetPassword(tokenHash: string, password: string): Promise<{ ok: true } | { ok: false; reason: "expired" | "weak_password" | "unavailable" }>;
+  /** The signed-in shopper's saved products (ids), newest first. */
+  savedProducts(customerId: string): Promise<string[]>;
+  /** Saves products for the signed-in shopper; drafts, unknown ids and repeats are skipped. */
+  saveProducts(customerId: string, productIds: string[]): Promise<void>;
+  unsaveProduct(customerId: string, productId: string): Promise<void>;
 }
 
 /** A shopper account, as the dashboard lists it. */

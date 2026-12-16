@@ -4,6 +4,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { ORDER_STATUSES } from "@/lib/domain/orders";
 import type { Customer, RewardEvent } from "@/lib/domain/rewards";
 import { parseSettings } from "@/lib/domain/settings";
+import { MAX_SAVED, parseSavedIds } from "@/lib/domain/wishlist";
 import type { Grouping, OrderStatus, Product } from "@/lib/domain/types";
 import { supabaseConfig, type SupabaseConfig } from "@/server/env";
 import {
@@ -414,6 +415,16 @@ function adminApi(config: SupabaseConfig, client: SupabaseClient, user: AdminUse
         total: count ?? 0,
       };
     },
+
+    async wishlistCounts() {
+      const { data, error } = await client.rpc("wishlist_counts");
+      if (error) fail(error, "Loading saved counts");
+      const counts: Record<string, number> = {};
+      for (const row of (data ?? []) as { product_id: string; saves: number | string }[]) {
+        counts[String(row.product_id)] = Number(row.saves);
+      }
+      return counts;
+    },
   };
 }
 
@@ -581,8 +592,44 @@ function customerApi(config: SupabaseConfig): CustomerApi {
       console.error("[accounts] the new password could not be saved:", updated.error.message);
       return { ok: false, reason: "unavailable" };
     },
+
+    async savedProducts(customerId) {
+      const client = await sessionClient(config);
+      const { data, error } = await client
+        .from("wishlist_items")
+        .select("product_id")
+        .eq("user_id", customerId)
+        .order("created_at", { ascending: false })
+        .limit(MAX_SAVED);
+      if (error) fail(error, "Loading saved products");
+      return (data ?? []).map((row) => String(row.product_id));
+    },
+
+    async saveProducts(customerId, productIds) {
+      const ids = parseSavedIds(productIds);
+      if (ids.length === 0) return;
+      const client = await sessionClient(config);
+      // Only published products can be saved; anything else would fail the whole batch.
+      const { data: live, error: readError } = await client.from("products").select("id").in("id", ids).eq("status", "active");
+      if (readError) fail(readError, "Saving products");
+      const rows = (live ?? []).map((row) => ({ user_id: customerId, product_id: String(row.id) }));
+      if (rows.length === 0) return;
+      const { error } = await client
+        .from("wishlist_items")
+        .upsert(rows, { onConflict: "user_id,product_id", ignoreDuplicates: true });
+      if (error) fail(error, "Saving products");
+    },
+
+    async unsaveProduct(customerId, rawId) {
+      const [productId] = parseSavedIds([rawId]);
+      if (!productId) return;
+      const client = await sessionClient(config);
+      const { error } = await client.from("wishlist_items").delete().eq("user_id", customerId).eq("product_id", productId);
+      if (error) fail(error, "Removing a saved product");
+    },
   };
 }
+
 
 /* --------------------------------------------------------------- auth */
 
