@@ -5,6 +5,7 @@ import {
   ContactPanel,
   DeliveryPanel,
   DemoPanel,
+  EmailsPanel,
   PoliciesPanel,
   RewardsPanel,
   SocialPanel,
@@ -14,6 +15,7 @@ import { SettingsProvider } from "@/components/admin/settings-kit";
 import { PageHeader } from "@/components/admin/ui";
 import { requireAdmin } from "@/server/admin";
 import { getBackend } from "@/server/backend";
+import { emailTransport } from "@/server/email";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -23,6 +25,7 @@ const SECTIONS = [
   { id: "checkout", label: "Checkout and payment" },
   { id: "delivery", label: "Delivery" },
   { id: "rewards", label: "Accounts and rewards" },
+  { id: "emails", label: "Emails" },
   { id: "pages", label: "Pages" },
   { id: "social", label: "Social links" },
   { id: "demo", label: "Demo content" },
@@ -60,6 +63,7 @@ export default async function SettingsPage() {
             <CheckoutPanel />
             <DeliveryPanel />
             <RewardsPanel accountsAvailable={getBackend().kind === "supabase"} />
+            <EmailsPanel transport={emailTransport()} preview={admin.preview} />
             <PoliciesPanel />
             <SocialPanel />
             <DemoPanel counts={counts} preview={admin.preview} />

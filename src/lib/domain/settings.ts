@@ -293,6 +293,25 @@ export const settingsSchema = z.object({
   /** Customer accounts and reward points (see ./rewards.ts). */
   rewards: rewardsSettingsSchema,
 
+  /** Emails to shoppers and to the owner (see src/server/emails.ts). */
+  emails: z
+    .object({
+      /** An address at a domain verified with the email service. */
+      fromAddress: z
+        .string()
+        .trim()
+        .max(120)
+        .refine((value) => value === "" || z.email().safeParse(value).success, "Enter an email address like orders@example.com")
+        .default(""),
+      /** "Thanks for your order" right after a website order. */
+      orderConfirmation: z.boolean().default(true),
+      /** Confirmed, on its way, cancelled, points earned. */
+      statusUpdates: z.boolean().default(true),
+      /** A note to the store's contact email for each new website order. */
+      notifyOwner: z.boolean().default(true),
+    })
+    .prefault({}),
+
   policies: z
     .object({
       about: text(5000),

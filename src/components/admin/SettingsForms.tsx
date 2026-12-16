@@ -8,7 +8,7 @@ import { COMMON_CURRENCIES } from "@/lib/domain/money";
 import { formatInternational, isValidWhatsAppNumber, normalizePhone } from "@/lib/domain/phone";
 import { LANGUAGE_LABELS, LANGUAGES, type Language } from "@/lib/i18n/languages";
 import { uid } from "@/lib/uid";
-import { changePasswordAction, loadDemoAction, removeDemoAction } from "@/server/actions/admin";
+import { changePasswordAction, loadDemoAction, removeDemoAction, sendTestEmailAction } from "@/server/actions/admin";
 import { ImagePicker } from "./ImagePicker";
 import { SettingsPanel, useSettingsDraft, useStoredSettings } from "./settings-kit";
 import { ConfirmButton, Notice, Panel, SelectField, TextAreaField, TextField, Toggle, useToast } from "./ui";
@@ -863,6 +863,125 @@ export function RewardsPanel({ accountsAvailable }: { accountsAvailable: boolean
             {(amount(draft.redeemValue) * 2).toFixed(2)} {currency} off their next order. Rate changes apply to new orders
             only.
           </p>
+        )}
+      </div>
+    </SettingsPanel>
+  );
+}
+
+/* ----------------------------------------------------------------- emails */
+
+type EmailsDraft = {
+  fromAddress: string;
+  orderConfirmation: boolean;
+  statusUpdates: boolean;
+  notifyOwner: boolean;
+};
+
+export function EmailsPanel({ transport, preview = false }: { transport: "resend" | "outbox" | null; preview?: boolean }) {
+  const stored = useStoredSettings();
+  const toast = useToast();
+  const [testing, setTesting] = useState(false);
+  const form = useSettingsDraft<EmailsDraft>({
+    read: (settings) => ({ ...settings.emails }),
+    write: (draft) => ({ section: "emails", value: draft }),
+    validate: (draft) =>
+      draft.fromAddress.trim() !== "" && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(draft.fromAddress.trim())
+        ? { fromAddress: "Enter an email address like orders@example.com" }
+        : {},
+    saved: "Email settings saved",
+  });
+  const { draft, patch, errors } = form;
+  const ready = transport === "outbox" || (transport === "resend" && stored.emails.fromAddress !== "");
+
+  return (
+    <SettingsPanel
+      id="emails"
+      title="Emails"
+      description="Order updates to your customers, a note to you for each new order, and password-reset links for customer accounts."
+      dirty={form.dirty}
+      busy={form.busy}
+      onSave={form.save}
+      onReset={form.reset}
+      testId="settings-emails"
+    >
+      <div className="space-y-6">
+        {transport === null && (
+          <Notice tone="warning" title="Emails aren't connected yet">
+            Your store sends email through Resend (free for small shops). Create an account at resend.com, add and verify your
+            domain there, create an API key, then add it to your website&apos;s environment variables as{" "}
+            <code className="font-mono text-[0.85em]">RESEND_API_KEY</code> and redeploy. Until then, nothing is sent and the
+            &ldquo;Forgot password&rdquo; link stays hidden.
+          </Notice>
+        )}
+        {transport === "outbox" && (
+          <Notice tone="info" title="Preview mode: emails are saved, not sent">
+            On this computer, without a Resend key, every email is saved as a file in{" "}
+            <code className="font-mono text-[0.85em]">.data/outbox</code> so you can see what customers would receive.
+          </Notice>
+        )}
+        {transport === "resend" && !stored.emails.fromAddress && (
+          <Notice tone="warning" title="Almost there">
+            The email service is connected. Add the address emails should come from, then save.
+          </Notice>
+        )}
+        {transport === "resend" && stored.emails.fromAddress && (
+          <Notice tone="success" title="Emails are on">
+            Sending from {stored.emails.fromAddress}. Replies go to your contact email
+            {stored.contact.email ? ` (${stored.contact.email})` : " — add one under Contact"}.
+          </Notice>
+        )}
+        <TextField
+          label="Send emails from"
+          type="email"
+          dir="ltr"
+          value={draft.fromAddress}
+          maxLength={120}
+          placeholder="orders@example.com"
+          error={errors.fromAddress}
+          hint="An address at the domain you verified in Resend. Customers see your store name as the sender."
+          onChange={(event) => patch({ fromAddress: event.target.value })}
+        />
+        <Toggle
+          checked={draft.orderConfirmation}
+          onChange={(value) => patch({ orderConfirmation: value })}
+          label="Order confirmation"
+          description="“Thanks for your order”, with the items, total and a link to the order — sent when a customer orders on the website (or when you mark a WhatsApp order Received)."
+        />
+        <Toggle
+          checked={draft.statusUpdates}
+          onChange={(value) => patch({ statusUpdates: value })}
+          label="Order updates"
+          description="When you confirm an order, mark a delivery fulfilled (“on its way”), cancel it, or complete an order that earned reward points."
+        />
+        <Toggle
+          checked={draft.notifyOwner}
+          onChange={(value) => patch({ notifyOwner: value })}
+          label="Tell me about new orders"
+          description={
+            stored.contact.email
+              ? `Sent to ${stored.contact.email}, your contact email.`
+              : "Sent to your contact email — add one under Contact and WhatsApp first."
+          }
+        />
+        <p className="text-sm text-ink-2">Only customers who gave an email address get these. Password-reset emails are always sent when asked for.</p>
+        {!preview && (
+          <button
+            type="button"
+            className={buttonClass({ variant: "outline" })}
+            disabled={!ready || testing || form.dirty}
+            title={form.dirty ? "Save your changes first" : undefined}
+            onClick={async () => {
+              setTesting(true);
+              const result = await sendTestEmailAction();
+              setTesting(false);
+              if (result.ok) toast("success", `Test email sent to ${result.data.to}`);
+              else toast("danger", result.error);
+            }}
+            data-testid="send-test-email"
+          >
+            {testing ? "Sending…" : "Send me a test email"}
+          </button>
         )}
       </div>
     </SettingsPanel>

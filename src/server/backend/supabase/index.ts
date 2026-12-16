@@ -541,6 +541,46 @@ function customerApi(config: SupabaseConfig): CustomerApi {
         };
       });
     },
+
+    async passwordResetToken(email) {
+      const service = serviceClient(config);
+      // Generates the link's token without Supabase sending an email of its own.
+      const { data, error } = await service.auth.admin.generateLink({ type: "recovery", email: email.trim() });
+      if (error || !data.user || !data.properties?.hashed_token) {
+        if (error && error.status !== 404 && !/not.*found/i.test(error.message)) {
+          console.error("[accounts] could not create a reset link:", error.message);
+        }
+        return null;
+      }
+      const user = data.user;
+      const { data: admin } = await service.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle();
+      if (admin) return null;
+      const { data: customer } = await service.from("customers").select("name").eq("user_id", user.id).maybeSingle();
+      const name =
+        (typeof customer?.name === "string" && customer.name) ||
+        (typeof user.user_metadata?.name === "string" ? user.user_metadata.name : "");
+      return { tokenHash: data.properties.hashed_token, email: user.email ?? email, name };
+    },
+
+    async resetPassword(tokenHash, password) {
+      const client = await sessionClient(config);
+      const { data, error } = await client.auth.verifyOtp({ type: "recovery", token_hash: tokenHash });
+      if (error || !data.user) return { ok: false, reason: "expired" };
+      const { data: isAdmin } = await client.rpc("is_admin");
+      if (isAdmin === true) {
+        await client.auth.signOut();
+        return { ok: false, reason: "expired" };
+      }
+      const updated = await client.auth.updateUser({ password });
+      if (!updated.error) return { ok: true };
+      const code = "code" in updated.error ? String(updated.error.code ?? "") : "";
+      // Choosing the password they already had still leaves them signed in with it.
+      if (code === "same_password") return { ok: true };
+      await client.auth.signOut();
+      if (code === "weak_password") return { ok: false, reason: "weak_password" };
+      console.error("[accounts] the new password could not be saved:", updated.error.message);
+      return { ok: false, reason: "unavailable" };
+    },
   };
 }
 

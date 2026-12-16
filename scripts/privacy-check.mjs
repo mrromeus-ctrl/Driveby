@@ -178,6 +178,7 @@ function builtInChecks(file, lines) {
     const at = index + 1;
     if (/sb_secret_[A-Za-z0-9_-]{20,}/.test(line)) report("error", file, at, "Supabase secret key");
     if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(line)) report("error", file, at, "private key");
+    if (/\bre_[A-Za-z0-9]{8}_[A-Za-z0-9]{16,}/.test(line)) report("error", file, at, "Resend API key");
     for (const match of line.matchAll(/eyJ[A-Za-z0-9_-]{10,}\.(eyJ[A-Za-z0-9_-]{10,})\.[A-Za-z0-9_-]{10,}/g)) {
       let role = "";
       try {
@@ -191,7 +192,7 @@ function builtInChecks(file, lines) {
     if (/NEXT_PUBLIC_[A-Z0-9_]*(SECRET|SERVICE_ROLE|PASSWORD|PRIVATE)/.test(line)) {
       report("error", file, at, "a secret named NEXT_PUBLIC_… would be sent to every browser");
     }
-    if (file === ".env.example" && /^(SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|SESSION_SECRET|ADMIN_SETUP_TOKEN)=\S/.test(line)) {
+    if (file === ".env.example" && /^(SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|SESSION_SECRET|ADMIN_SETUP_TOKEN|RESEND_API_KEY)=\S/.test(line)) {
       report("error", file, at, "the template must not contain a real secret");
     }
     for (const match of line.matchAll(/(?:wa\.me\/|api\.whatsapp\.com\/send\?phone=|whatsapp:\/\/send\?phone=)\+?(\d{6,})/g)) {

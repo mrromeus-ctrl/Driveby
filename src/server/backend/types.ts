@@ -159,6 +159,14 @@ export interface CustomerApi {
   history(customerId: string, limit: number): Promise<RewardEvent[]>;
   /** The current shopper's orders, newest first (read on the server only). */
   orders(customerId: string, limit: number): Promise<CustomerOrder[]>;
+  /**
+   * A one-time password-reset token for a shopper's account, without sending
+   * anything (the store emails it itself). Null when there is no such shopper
+   * — dashboard accounts are never reset from the shop.
+   */
+  passwordResetToken(email: string): Promise<{ tokenHash: string; email: string; name: string } | null>;
+  /** Uses a reset token: signs the shopper in and sets their new password. */
+  resetPassword(tokenHash: string, password: string): Promise<{ ok: true } | { ok: false; reason: "expired" | "weak_password" | "unavailable" }>;
 }
 
 /** A shopper account, as the dashboard lists it. */

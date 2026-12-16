@@ -346,6 +346,25 @@ export const en = {
     willEarn: (points: number) => `You'll earn ${plural(points, "point", "points")} when this order is completed.`,
     discountLine: "Reward points",
     pointsChanged: "Your points balance changed. Check your order and try again.",
+    forgotLink: "Forgot your password?",
+    forgotTitle: "Reset your password",
+    forgotIntro: "Enter the email of your account and we'll send you a link to choose a new password.",
+    forgotUnavailable: (email: string) =>
+      email
+        ? `Password reset isn't available online yet. Email us at ${email} and we'll help.`
+        : "Password reset isn't available online yet. Contact the store and we'll help.",
+    sendLink: "Send the link",
+    sendingLink: "Sending…",
+    forgotSent: (email: string) =>
+      `If there's an account for ${email}, a link to reset the password is on its way. It works for one hour — check your spam folder too.`,
+    backToLogIn: "Back to log in",
+    resetTitle: "Choose a new password",
+    resetIntro: "Pick a new password for your account. You'll be logged in once it's saved.",
+    newPassword: "New password",
+    savePassword: "Save new password",
+    savingPassword: "Saving…",
+    resetDone: "Your new password is saved.",
+    requestNewLink: "Send me a new link",
     errors: {
       name_required: "Enter your name.",
       email_invalid: "Enter a valid email address.",
@@ -357,8 +376,50 @@ export const en = {
       invalid: "That email and password don't match.",
       unconfirmed: "Confirm your email first — check your inbox for the link.",
       rate_limited: "Too many attempts. Wait a few minutes and try again.",
+      expired: "This link has expired or was already used.",
       unavailable: "Something went wrong on our side. Please try again.",
     } satisfies Record<AccountErrorCode, string>,
+  },
+  emails: {
+    greeting: (name: string) => (name ? `Hi ${name},` : "Hello,"),
+    orderLabel: (number: number) => `Order #${number}`,
+    viewOrder: "View your order",
+    viewAccount: "Go to your account",
+    replyHint: "Questions? Just reply to this email.",
+    bankTransfer: "How to pay by bank transfer",
+    received: {
+      subject: (number: number) => `Thanks for your order #${number}`,
+      title: "Thanks for your order!",
+      text: "We've received it and will be in touch to confirm it.",
+    },
+    confirmed: {
+      subject: (number: number) => `Your order #${number} is confirmed`,
+      title: "Your order is confirmed",
+      text: "We're getting it ready and will let you know when it's on its way.",
+    },
+    shipped: {
+      subject: (number: number) => `Your order #${number} is on its way`,
+      title: "Your order is on its way",
+      text: "It has left us and should reach you soon.",
+    },
+    completed: {
+      subject: (points: number) => `You earned ${plural(points, "reward point", "reward points")}`,
+      title: (points: number) => `+${plural(points, "point", "points")}`,
+      text: (number: number) => `Thanks for order #${number}! Your points are in your account, ready for your next order.`,
+    },
+    cancelled: {
+      subject: (number: number) => `Your order #${number} was cancelled`,
+      title: "Your order was cancelled",
+      text: "If you weren't expecting this, reply to this email and we'll help.",
+      pointsBack: (points: number) => `The ${plural(points, "point", "points")} you used on it went back to your account.`,
+    },
+    reset: {
+      subject: (store: string) => `Reset your ${store} password`,
+      title: "Reset your password",
+      text: "We got a request to reset the password of your account. Choose a new one with the button below — the link works for one hour.",
+      button: "Choose a new password",
+      ignore: "Didn't ask for this? Ignore this email: your password stays the same.",
+    },
   },
   whatsapp: {
     orderIntro: (store: string) => `Hello ${store}! I'd like to place this order:`,

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { demoCatalog, demoSettings } from "@/lib/demo/seed";
 import {
@@ -21,7 +22,9 @@ import { adminSetupToken, isProduction } from "@/server/env";
 import { orphanedMedia } from "@/server/media";
 import { duplicateProduct, prepareProduct, ProductInputError } from "@/server/products";
 import { rateLimit } from "@/server/rate-limit";
-import { clientAddress } from "@/server/request";
+import { notifyStatusChange, sendTestEmail } from "@/server/emails";
+import { emailReady } from "@/server/email";
+import { clientAddress, siteOrigin } from "@/server/request";
 import { invalidateStorefront } from "@/server/storefront";
 import { safeEqual } from "@/server/crypto";
 import { endPreview, ReadOnlyPreviewError, startPreview } from "@/server/demo/preview";
@@ -327,6 +330,14 @@ export async function transitionOrderAction(
       note: parsed.data.note,
     });
     refresh();
+    try {
+      // The shopper hears about it after the reply; a failure never undoes the change.
+      const settings = await admin.loadSettings();
+      const origin = await siteOrigin(settings);
+      after(() => notifyStatusChange(updated, parsed.data.from, settings, origin));
+    } catch (error) {
+      console.error("[email] could not prepare the order update email:", error);
+    }
     return { ok: true, data: updated };
   } catch (error) {
     return failure(error);
@@ -400,7 +411,7 @@ export async function deleteOrderAction(id: string): Promise<ActionResult> {
 
 /* -------------------------------------------------------------- settings */
 
-const sectionSchema = z.enum(["store", "contact", "social", "checkout", "shipping", "theme", "homepage", "policies", "rewards"]);
+const sectionSchema = z.enum(["store", "contact", "social", "checkout", "shipping", "theme", "homepage", "policies", "rewards", "emails"]);
 type SettingsSection = z.infer<typeof sectionSchema>;
 
 /** Saves one section of the settings, validating the document as a whole. */
@@ -431,6 +442,23 @@ export async function saveSettingsAction<K extends SettingsSection>(
 
     refresh();
     return { ok: true, data: parsed.data };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Sends a test email to the signed-in owner, with the saved settings. */
+export async function sendTestEmailAction(): Promise<ActionResult<{ to: string }>> {
+  try {
+    const admin = await adminOrThrow();
+    if (admin.preview) return { ok: false, error: "Emails can't be sent from the preview." };
+    const settings = await admin.loadSettings();
+    if (!emailReady(settings)) {
+      return { ok: false, error: "Emails aren't set up yet: add the Resend key to the website, then save a sender address here." };
+    }
+    const result = await sendTestEmail(settings, admin.user.email, await siteOrigin(settings));
+    if (!result.ok) return { ok: false, error: `The email service refused it: ${result.detail ?? "unknown reason"}.` };
+    return { ok: true, data: { to: admin.user.email } };
   } catch (error) {
     return failure(error);
   }

@@ -1,5 +1,7 @@
 "use server";
 
+import { after } from "next/server";
+
 import { parseCartLines, quoteCart, type CartQuote } from "@/lib/domain/cart";
 import { searchProducts, storefrontProducts, visibleCategories } from "@/lib/domain/catalog-query";
 import { primaryImage, priceSummary } from "@/lib/domain/product";
@@ -17,7 +19,8 @@ import { randomToken, sha256 } from "@/server/crypto";
 import { checkFormToken } from "@/server/form-token";
 import { rateLimit } from "@/server/rate-limit";
 import { currentCustomer } from "@/server/customer";
-import { clientAddress } from "@/server/request";
+import { notifyOrderPlaced } from "@/server/emails";
+import { clientAddress, siteOrigin } from "@/server/request";
 import { getStorefront, getStorefrontFresh } from "@/server/storefront";
 
 /**
@@ -124,8 +127,20 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
 
   const token = randomToken();
   try {
-    const created = await getBackend().public.createOrder(order, sha256(token));
-    return { ok: true, orderUrl: `/orders/${created.id}?key=${token}` };
+    const backend = getBackend();
+    const created = await backend.public.createOrder(order, sha256(token));
+    const orderUrl = `/orders/${created.id}?key=${token}`;
+    // Emails go out after the reply, so checkout never waits on them.
+    const origin = await siteOrigin(settings);
+    after(async () => {
+      try {
+        const saved = await backend.public.findCustomerOrder(created.id, sha256(token));
+        if (saved) await notifyOrderPlaced(saved, settings, { origin, orderUrl: `${origin}${orderUrl}` });
+      } catch (error) {
+        console.error("[email] order emails failed:", error);
+      }
+    });
+    return { ok: true, orderUrl };
   } catch (error) {
     if (error instanceof Error && /not enough points/i.test(error.message)) {
       return { ok: false, errors: {}, message: "points_changed" };

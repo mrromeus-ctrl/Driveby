@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { startTransition, useActionState, useId, type FormEvent, type InputHTMLAttributes } from "react";
 import { buttonClass } from "@/components/ui/button";
-import { customerSignInAction, customerSignUpAction, type AccountFormState } from "@/server/actions/account";
+import {
+  customerSignInAction,
+  customerSignUpAction,
+  forgotPasswordAction,
+  resetPasswordAction,
+  type AccountFormState,
+} from "@/server/actions/account";
 import { useStore } from "./StoreProvider";
 
 /**
@@ -89,6 +95,71 @@ export function LogInForm({ next }: { next: string }) {
       <button type="submit" disabled={pending} className={buttonClass({ size: "lg", full: true })}>
         {pending ? t.account.loggingIn : t.account.logIn}
       </button>
+    </form>
+  );
+}
+
+export function ForgotPasswordForm() {
+  const { t } = useStore();
+  const { state, dispatch, pending, onSubmit } = useAccountForm(forgotPasswordAction);
+
+  if (state.sent) {
+    return (
+      <div className="rounded-card border border-line p-6" role="status" data-testid="forgot-sent">
+        <h2 className="text-lg font-semibold">{t.account.confirmEmailTitle}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-ink-2">{t.account.forgotSent(state.values?.email ?? "")}</p>
+      </div>
+    );
+  }
+
+  return (
+    <form action={dispatch} onSubmit={onSubmit} className="space-y-4" data-testid="forgot-form">
+      {state.error && <ErrorNotice message={t.account.errors[state.error]} />}
+      <AccountField
+        label={t.account.email}
+        name="email"
+        type="email"
+        autoComplete="email"
+        dir="ltr"
+        defaultValue={state.values?.email}
+        required
+      />
+      <button type="submit" disabled={pending} className={buttonClass({ size: "lg", full: true })}>
+        {pending ? t.account.sendingLink : t.account.sendLink}
+      </button>
+    </form>
+  );
+}
+
+export function ResetPasswordForm({ token }: { token: string }) {
+  const { t } = useStore();
+  const { state, dispatch, pending, onSubmit } = useAccountForm(resetPasswordAction);
+  const linkUsed = state.error === "expired" || state.error === "weak_password";
+  return (
+    <form action={dispatch} onSubmit={onSubmit} className="space-y-4" data-testid="reset-form">
+      {state.error && <ErrorNotice message={t.account.errors[state.error]} />}
+      {linkUsed ? (
+        <Link href="/account/forgot" className={buttonClass({ size: "lg", full: true })}>
+          {t.account.requestNewLink}
+        </Link>
+      ) : (
+        <>
+          <input type="hidden" name="token" value={token} />
+          <AccountField
+            label={t.account.newPassword}
+            hint={t.account.passwordHint}
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            required
+          />
+          <AccountField label={t.account.confirmPassword} name="confirm" type="password" autoComplete="new-password" required />
+          <button type="submit" disabled={pending} className={buttonClass({ size: "lg", full: true })}>
+            {pending ? t.account.savingPassword : t.account.savePassword}
+          </button>
+        </>
+      )}
     </form>
   );
 }

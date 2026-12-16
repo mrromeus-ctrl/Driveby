@@ -333,6 +333,25 @@ export const fr: Dictionary = {
     willEarn: (points) => `Vous gagnerez ${plural(points, "point", "points")} une fois cette commande terminée.`,
     discountLine: "Points de fidélité",
     pointsChanged: "Votre solde de points a changé. Vérifiez votre commande et réessayez.",
+    forgotLink: "Mot de passe oublié ?",
+    forgotTitle: "Réinitialiser le mot de passe",
+    forgotIntro: "Saisissez l'e-mail de votre compte : nous vous enverrons un lien pour choisir un nouveau mot de passe.",
+    forgotUnavailable: (email) =>
+      email
+        ? `La réinitialisation en ligne n'est pas encore disponible. Écrivez-nous à ${email}, nous vous aiderons.`
+        : "La réinitialisation en ligne n'est pas encore disponible. Contactez la boutique, nous vous aiderons.",
+    sendLink: "Envoyer le lien",
+    sendingLink: "Envoi…",
+    forgotSent: (email) =>
+      `S'il existe un compte pour ${email}, un lien de réinitialisation arrive. Il est valable une heure — pensez à vérifier vos spams.`,
+    backToLogIn: "Retour à la connexion",
+    resetTitle: "Choisir un nouveau mot de passe",
+    resetIntro: "Choisissez un nouveau mot de passe. Vous serez connecté dès qu'il sera enregistré.",
+    newPassword: "Nouveau mot de passe",
+    savePassword: "Enregistrer le mot de passe",
+    savingPassword: "Enregistrement…",
+    resetDone: "Votre nouveau mot de passe est enregistré.",
+    requestNewLink: "M'envoyer un nouveau lien",
     errors: {
       name_required: "Indiquez votre nom.",
       email_invalid: "Indiquez une adresse e-mail valide.",
@@ -344,7 +363,49 @@ export const fr: Dictionary = {
       invalid: "L'e-mail et le mot de passe ne correspondent pas.",
       unconfirmed: "Confirmez d'abord votre e-mail — le lien est dans votre boîte de réception.",
       rate_limited: "Trop de tentatives. Patientez quelques minutes et réessayez.",
+      expired: "Ce lien a expiré ou a déjà été utilisé.",
       unavailable: "Un problème est survenu de notre côté. Veuillez réessayer.",
+    },
+  },
+  emails: {
+    greeting: (name) => (name ? `Bonjour ${name},` : "Bonjour,"),
+    orderLabel: (number) => `Commande n° ${number}`,
+    viewOrder: "Voir votre commande",
+    viewAccount: "Aller à votre compte",
+    replyHint: "Une question ? Répondez simplement à cet e-mail.",
+    bankTransfer: "Comment payer par virement",
+    received: {
+      subject: (number) => `Merci pour votre commande n° ${number}`,
+      title: "Merci pour votre commande !",
+      text: "Nous l'avons bien reçue et vous contacterons pour la confirmer.",
+    },
+    confirmed: {
+      subject: (number) => `Votre commande n° ${number} est confirmée`,
+      title: "Votre commande est confirmée",
+      text: "Nous la préparons et vous préviendrons dès son expédition.",
+    },
+    shipped: {
+      subject: (number) => `Votre commande n° ${number} est en route`,
+      title: "Votre commande est en route",
+      text: "Elle est partie et devrait vous parvenir bientôt.",
+    },
+    completed: {
+      subject: (points) => `Vous avez gagné ${plural(points, "point de fidélité", "points de fidélité")}`,
+      title: (points) => `+${plural(points, "point", "points")}`,
+      text: (number) => `Merci pour la commande n° ${number} ! Vos points sont sur votre compte, prêts pour votre prochaine commande.`,
+    },
+    cancelled: {
+      subject: (number) => `Votre commande n° ${number} a été annulée`,
+      title: "Votre commande a été annulée",
+      text: "Si vous ne vous y attendiez pas, répondez à cet e-mail et nous vous aiderons.",
+      pointsBack: (points) => `Les ${plural(points, "point utilisé", "points utilisés")} ont été recrédités sur votre compte.`,
+    },
+    reset: {
+      subject: (store) => `Réinitialisez votre mot de passe ${store}`,
+      title: "Réinitialiser votre mot de passe",
+      text: "Nous avons reçu une demande de réinitialisation du mot de passe de votre compte. Choisissez-en un nouveau avec le bouton ci-dessous — le lien est valable une heure.",
+      button: "Choisir un nouveau mot de passe",
+      ignore: "Vous n'avez rien demandé ? Ignorez cet e-mail : votre mot de passe reste inchangé.",
     },
   },
   whatsapp: {

@@ -119,4 +119,5 @@ export type AccountErrorCode =
   | "invalid"
   | "unconfirmed"
   | "rate_limited"
+  | "expired"
   | "unavailable";

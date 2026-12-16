@@ -27,7 +27,9 @@ export default async function AccountPage({ searchParams }: Props) {
   const t = getDictionary(settings.store.language);
   const money = moneyFormatOf(settings);
   const rules = settings.rewards;
-  const welcome = (await searchParams).welcome === "1";
+  const query = await searchParams;
+  const welcome = query.welcome === "1";
+  const passwordReset = query.reset === "1";
   const [history, orders] = await Promise.all([
     rules.enabled ? api.history(customer.id, 30) : Promise.resolve([]),
     api.orders(customer.id, 20),
@@ -47,6 +49,11 @@ export default async function AccountPage({ searchParams }: Props) {
           <p className="mt-1 text-sm text-ink-3" dir="ltr">
             {customer.email}
           </p>
+          {passwordReset && (
+            <p role="status" className="mt-3 text-sm font-medium text-accent-text" data-testid="password-reset-done">
+              {t.account.resetDone}
+            </p>
+          )}
         </div>
         <form action={customerSignOutAction}>
           <button type="submit" className="text-sm font-semibold underline underline-offset-4 hover:text-ink-2">

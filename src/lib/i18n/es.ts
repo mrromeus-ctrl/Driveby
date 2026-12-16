@@ -331,6 +331,25 @@ export const es: Dictionary = {
     willEarn: (points) => `Ganarás ${plural(points, "punto", "puntos")} cuando este pedido se complete.`,
     discountLine: "Puntos de recompensa",
     pointsChanged: "Tu saldo de puntos cambió. Revisa tu pedido e inténtalo de nuevo.",
+    forgotLink: "¿Olvidaste tu contraseña?",
+    forgotTitle: "Restablecer la contraseña",
+    forgotIntro: "Escribe el email de tu cuenta y te enviaremos un enlace para elegir una nueva contraseña.",
+    forgotUnavailable: (email) =>
+      email
+        ? `El restablecimiento en línea aún no está disponible. Escríbenos a ${email} y te ayudaremos.`
+        : "El restablecimiento en línea aún no está disponible. Contacta con la tienda y te ayudaremos.",
+    sendLink: "Enviar el enlace",
+    sendingLink: "Enviando…",
+    forgotSent: (email) =>
+      `Si existe una cuenta para ${email}, te llegará un enlace para restablecer la contraseña. Vale una hora — revisa también la carpeta de spam.`,
+    backToLogIn: "Volver a iniciar sesión",
+    resetTitle: "Elige una nueva contraseña",
+    resetIntro: "Elige una nueva contraseña para tu cuenta. Iniciarás sesión en cuanto se guarde.",
+    newPassword: "Nueva contraseña",
+    savePassword: "Guardar la contraseña",
+    savingPassword: "Guardando…",
+    resetDone: "Tu nueva contraseña está guardada.",
+    requestNewLink: "Envíame un enlace nuevo",
     errors: {
       name_required: "Escribe tu nombre.",
       email_invalid: "Escribe un correo electrónico válido.",
@@ -342,7 +361,49 @@ export const es: Dictionary = {
       invalid: "El correo y la contraseña no coinciden.",
       unconfirmed: "Primero confirma tu correo: revisa el enlace en tu bandeja de entrada.",
       rate_limited: "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+      expired: "Este enlace ha caducado o ya se usó.",
       unavailable: "Algo salió mal de nuestro lado. Inténtalo de nuevo.",
+    },
+  },
+  emails: {
+    greeting: (name) => (name ? `Hola ${name}:` : "Hola:"),
+    orderLabel: (number) => `Pedido n.º ${number}`,
+    viewOrder: "Ver tu pedido",
+    viewAccount: "Ir a tu cuenta",
+    replyHint: "¿Preguntas? Responde a este email.",
+    bankTransfer: "Cómo pagar por transferencia",
+    received: {
+      subject: (number) => `Gracias por tu pedido n.º ${number}`,
+      title: "¡Gracias por tu pedido!",
+      text: "Lo hemos recibido y te contactaremos para confirmarlo.",
+    },
+    confirmed: {
+      subject: (number) => `Tu pedido n.º ${number} está confirmado`,
+      title: "Tu pedido está confirmado",
+      text: "Lo estamos preparando y te avisaremos cuando salga.",
+    },
+    shipped: {
+      subject: (number) => `Tu pedido n.º ${number} está en camino`,
+      title: "Tu pedido está en camino",
+      text: "Ya salió y debería llegarte pronto.",
+    },
+    completed: {
+      subject: (points) => `Ganaste ${plural(points, "punto de recompensa", "puntos de recompensa")}`,
+      title: (points) => `+${plural(points, "punto", "puntos")}`,
+      text: (number) => `¡Gracias por el pedido n.º ${number}! Tus puntos ya están en tu cuenta para tu próximo pedido.`,
+    },
+    cancelled: {
+      subject: (number) => `Tu pedido n.º ${number} fue cancelado`,
+      title: "Tu pedido fue cancelado",
+      text: "Si no lo esperabas, responde a este email y te ayudaremos.",
+      pointsBack: (points) => `Los ${plural(points, "punto usado", "puntos usados")} volvieron a tu cuenta.`,
+    },
+    reset: {
+      subject: (store) => `Restablece tu contraseña de ${store}`,
+      title: "Restablece tu contraseña",
+      text: "Recibimos una solicitud para restablecer la contraseña de tu cuenta. Elige una nueva con el botón de abajo — el enlace vale una hora.",
+      button: "Elegir una nueva contraseña",
+      ignore: "¿No lo pediste? Ignora este email: tu contraseña no cambia.",
     },
   },
   whatsapp: {

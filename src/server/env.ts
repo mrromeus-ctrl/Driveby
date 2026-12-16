@@ -125,3 +125,11 @@ export function sessionSecretSetting(): string | null {
 export function adminSetupToken(): string | null {
   return read("ADMIN_SETUP_TOKEN") ?? null;
 }
+
+/**
+ * The Resend API key that sends the store's emails (order updates, password
+ * resets), or null. Server only: never shown, logged or sent to a browser.
+ */
+export function resendApiKey(): string | null {
+  return read("RESEND_API_KEY") ?? null;
+}
