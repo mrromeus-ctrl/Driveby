@@ -380,6 +380,25 @@ export const en = {
       unavailable: "Something went wrong on our side. Please try again.",
     } satisfies Record<AccountErrorCode, string>,
   },
+  discounts: {
+    label: "Discount code",
+    apply: "Apply",
+    applying: "Checking…",
+    remove: "Remove",
+    applied: "Applied to your order.",
+    freeShipping: "Free delivery on this order.",
+    line: (code: string) => `Discount (${code})`,
+    minimum: (amount: string) => `Add ${amount} more to use this code.`,
+    changed: "Your discount code can no longer be used on this order, so it was removed. Check your total and try again.",
+    problems: {
+      not_found: "That code isn't valid.",
+      expired: "That code has expired.",
+      used_up: "That code has been used the maximum number of times.",
+      minimum: "Your order is below this code's minimum.",
+      already_used: "You've already used this code.",
+      rate_limited: "Too many tries. Please wait a few minutes.",
+    },
+  },
   saved: {
     title: "Saved",
     link: (count: number) => (count > 0 ? `Saved items (${count})` : "Saved items"),
@@ -442,6 +461,7 @@ export const en = {
     free: "Free",
     total: "Total",
     pointsDiscount: "Reward points",
+    codeDiscount: "Discount",
     payment: "Payment",
     paymentMethods: {
       cod: "Cash on delivery",

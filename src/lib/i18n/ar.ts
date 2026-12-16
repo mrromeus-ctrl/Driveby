@@ -406,6 +406,25 @@ export const ar: Dictionary = {
       unavailable: "حدث خطأ من جهتنا. يُرجى المحاولة مرة أخرى.",
     },
   },
+  discounts: {
+    label: "رمز الخصم",
+    apply: "تطبيق",
+    applying: "جارٍ التحقق…",
+    remove: "إزالة",
+    applied: "تم تطبيقه على طلبك.",
+    freeShipping: "توصيل مجاني لهذا الطلب.",
+    line: (code: string) => `خصم (${code})`,
+    minimum: (amount: string) => `أضف ${amount} لاستخدام هذا الرمز.`,
+    changed: "لم يعد بالإمكان استخدام رمز الخصم في هذا الطلب، لذا تمت إزالته. تحقق من الإجمالي وحاول مرة أخرى.",
+    problems: {
+      not_found: "هذا الرمز غير صالح.",
+      expired: "انتهت صلاحية هذا الرمز.",
+      used_up: "تم استخدام هذا الرمز الحد الأقصى من المرات.",
+      minimum: "طلبك أقل من الحد الأدنى لهذا الرمز.",
+      already_used: "لقد استخدمت هذا الرمز من قبل.",
+      rate_limited: "محاولات كثيرة. يرجى الانتظار بضع دقائق.",
+    },
+  },
   saved: {
     title: "المفضلة",
     link: (count: number) => (count > 0 ? `المفضلة (${count})` : "المفضلة"),
@@ -468,6 +487,7 @@ export const ar: Dictionary = {
     free: "مجاني",
     total: "الإجمالي",
     pointsDiscount: "نقاط المكافآت",
+    codeDiscount: "خصم",
     payment: "الدفع",
     paymentMethods: {
       cod: "نقدًا عند الاستلام",

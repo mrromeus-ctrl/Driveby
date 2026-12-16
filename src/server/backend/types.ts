@@ -1,5 +1,6 @@
 import type { GroupingInput } from "@/lib/domain/admin-schemas";
 import type { NewOrder } from "@/lib/domain/checkout";
+import type { DiscountCode, DiscountInput } from "@/lib/domain/discounts";
 import type { Customer, RewardEvent } from "@/lib/domain/rewards";
 import type { StoreSettings } from "@/lib/domain/settings";
 import type {
@@ -55,6 +56,17 @@ export interface PublicApi {
   findCustomerOrder(id: string, accessTokenHash: string): Promise<Order | null>;
   /** Records the tap on "Open WhatsApp" — never more than "opened". */
   markWhatsAppOpened(id: string, accessTokenHash: string): Promise<boolean>;
+  /** Discount codes (read on the server only; absent when the backend has none). */
+  discounts?: DiscountLookup;
+}
+
+export interface DiscountLookup {
+  /** The code as stored (upper case), or null. Never exposed to the browser as is. */
+  find(code: string): Promise<DiscountCode | null>;
+  /** Whether any of these customer keys already used the code (see customerKeys). */
+  usedBy(codeId: string, keys: string[]): Promise<boolean>;
+  /** Whether any code is switched on (the checkout shows the code field only then). */
+  anyActive(): Promise<boolean>;
 }
 
 export interface AdminApi {
@@ -114,6 +126,11 @@ export interface AdminApi {
 
   /** Shopper accounts and their points, newest first; absent without accounts. */
   listCustomers?(filter: { search?: string; limit: number; offset: number }): Promise<{ customers: CustomerSummary[]; total: number }>;
+  /** Discount codes, newest first; absent when the backend has none. */
+  listDiscounts?(): Promise<DiscountCode[]>;
+  /** Creates (id null) or updates a code; ConflictError when the code is taken. */
+  saveDiscount?(id: string | null, input: DiscountInput): Promise<DiscountCode>;
+  deleteDiscount?(id: string): Promise<void>;
   /** How many shopper accounts saved each product (product id → count); absent without accounts. */
   wishlistCounts?(): Promise<Record<string, number>>;
 }

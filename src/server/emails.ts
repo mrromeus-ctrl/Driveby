@@ -115,6 +115,9 @@ function orderSummary(order: Order, settings: StoreSettings, english = false): B
       order.shippingFee > 0 ? money(order.shippingFee) : labels.free,
     ]);
   }
+  if (order.discount && order.discount.amount > 0) {
+    totals.push([`${labels.codeDiscount} (${order.discount.code})`, `−${money(order.discount.amount)}`]);
+  }
   if (discount > 0) totals.push([labels.pointsDiscount, `−${money(discount)}`]);
   totals.push([labels.total, money(order.total), true]);
 

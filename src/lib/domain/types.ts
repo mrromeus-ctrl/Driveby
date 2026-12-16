@@ -1,4 +1,5 @@
 import type { OrderRewards } from "./rewards";
+import type { OrderDiscount } from "./discounts";
 
 /**
  * ===========================================================================
@@ -202,6 +203,8 @@ export type Order = {
   stockReserved: boolean;
   /** Points used and earned, for orders placed while signed in. */
   rewards?: OrderRewards | null;
+  /** The discount code used, and what it took off. */
+  discount?: OrderDiscount | null;
   events: OrderEvent[];
   createdAt: string;
   updatedAt: string;

@@ -102,7 +102,7 @@ export function fromGrouping(grouping: Grouping): Row {
 }
 
 export const ORDER_COLUMNS =
-  "id, number, channel, status, payment_method, payment_status, currency, items, subtotal, shipping_fee, total, shipping_method, customer, address, customer_note, internal_note, stock_reserved, customer_id, points_redeemed, points_discount, points_to_earn, points_credited, events, created_at, updated_at";
+  "id, number, channel, status, payment_method, payment_status, currency, items, subtotal, shipping_fee, total, shipping_method, customer, address, customer_note, internal_note, stock_reserved, customer_id, points_redeemed, points_discount, points_to_earn, points_credited, discount_code_id, discount_code, discount_amount, events, created_at, updated_at";
 
 export function toOrder(row: Row): Order {
   const customer = (row.customer ?? {}) as Partial<Order["customer"]>;
@@ -138,6 +138,13 @@ export function toOrder(row: Row): Order {
           credited: Boolean(row.points_credited),
         }
       : null,
+    discount: row.discount_code
+      ? {
+          codeId: row.discount_code_id ? text(row.discount_code_id) : null,
+          code: text(row.discount_code),
+          amount: num(row.discount_amount),
+        }
+      : null,
     events: list(row.events),
     createdAt: text(row.created_at),
     updatedAt: text(row.updated_at),
@@ -165,6 +172,8 @@ export function fromNewOrder(order: NewOrder, accessTokenHash: string): Row {
     points_redeemed: order.rewards?.pointsRedeemed ?? 0,
     points_discount: order.rewards?.discount ?? 0,
     points_to_earn: order.rewards?.pointsToEarn ?? 0,
+    discount_code_id: order.discount?.codeId ?? null,
+    discount_amount: order.discount?.amount ?? 0,
     events: order.events,
     access_token_hash: accessTokenHash,
   };

@@ -365,6 +365,25 @@ export const es: Dictionary = {
       unavailable: "Algo salió mal de nuestro lado. Inténtalo de nuevo.",
     },
   },
+  discounts: {
+    label: "Código de descuento",
+    apply: "Aplicar",
+    applying: "Comprobando…",
+    remove: "Quitar",
+    applied: "Aplicado a tu pedido.",
+    freeShipping: "Envío gratis en este pedido.",
+    line: (code: string) => `Descuento (${code})`,
+    minimum: (amount: string) => `Añade ${amount} más para usar este código.`,
+    changed: "Tu código de descuento ya no se puede usar en este pedido y se ha quitado. Revisa el total e inténtalo de nuevo.",
+    problems: {
+      not_found: "Ese código no es válido.",
+      expired: "Ese código ha caducado.",
+      used_up: "Ese código ya se ha usado el máximo de veces.",
+      minimum: "Tu pedido no llega al mínimo de este código.",
+      already_used: "Ya has usado este código.",
+      rate_limited: "Demasiados intentos. Espera unos minutos.",
+    },
+  },
   saved: {
     title: "Favoritos",
     link: (count: number) => (count > 0 ? `Favoritos (${count})` : "Favoritos"),
@@ -427,6 +446,7 @@ export const es: Dictionary = {
     free: "Gratis",
     total: "Total",
     pointsDiscount: "Puntos de recompensa",
+    codeDiscount: "Descuento",
     payment: "Pago",
     paymentMethods: {
       cod: "Efectivo a la entrega",

@@ -12,6 +12,7 @@ import {
   type GroupingInput,
   type ProductFormValues,
 } from "@/lib/domain/admin-schemas";
+import { discountFormSchema, type DiscountCode } from "@/lib/domain/discounts";
 import { canTransition, isStaleHandoff, stockEffect } from "@/lib/domain/orders";
 import { settingsSchema, type StoreSettings } from "@/lib/domain/settings";
 import type { Grouping, Order, OrderStatus, PaymentStatus, Product } from "@/lib/domain/types";
@@ -511,6 +512,43 @@ export async function removeDemoAction(): Promise<ActionResult<{ products: numbe
     const removed = await admin.removeDemoContent();
     refresh();
     return { ok: true, data: removed };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/* ------------------------------------------------------------ discount codes */
+
+export async function saveDiscountAction(id: string | null, raw: unknown): Promise<ActionResult<DiscountCode>> {
+  const parsed = discountFormSchema.safeParse(raw);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0] ?? "form")] ??= issue.message;
+    return { ok: false, error: "Check the highlighted fields.", fieldErrors };
+  }
+  if (id !== null && !z.uuid().safeParse(id).success) return { ok: false, error: "Unknown discount code." };
+  try {
+    const admin = await adminOrThrow();
+    if (!admin.saveDiscount) return { ok: false, error: "Discount codes need the store to be connected to Supabase." };
+    const saved = await admin.saveDiscount(id, parsed.data);
+    refresh();
+    return { ok: true, data: saved };
+  } catch (error) {
+    if (error instanceof ConflictError && /already in use/i.test(error.message)) {
+      return { ok: false, error: "That code already exists.", fieldErrors: { code: "That code already exists." } };
+    }
+    return failure(error);
+  }
+}
+
+export async function deleteDiscountAction(id: string): Promise<ActionResult> {
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Unknown discount code." };
+  try {
+    const admin = await adminOrThrow();
+    if (!admin.deleteDiscount) return { ok: false, error: "Discount codes need the store to be connected to Supabase." };
+    await admin.deleteDiscount(id);
+    refresh();
+    return { ok: true };
   } catch (error) {
     return failure(error);
   }

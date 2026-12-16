@@ -214,7 +214,7 @@ The setup asks questions and a hidden password, which only the user's Terminal c
 
 1. `.env.local` has all 3 names; its `SUPABASE_URL` is `https://<ref>.supabase.co` for the
    confirmed ref.
-2. `npm run db:check` → "All 22 checks passed." This proves the database, photo storage, an admin
+2. `npm run db:check` → "All 24 checks passed." This proves the database, photo storage, an admin
    account and the security rules (what shoppers, signed-in strangers and customers can't do,
    including changing their own reward points).
 3. `npm run build`, then `npm run privacy:check` — the same build Hostinger runs, and no key in any

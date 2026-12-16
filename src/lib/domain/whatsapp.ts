@@ -24,6 +24,7 @@ export type WhatsAppLabels = {
   free: string;
   total: string;
   pointsDiscount: string;
+  codeDiscount: string;
   payment: string;
   paymentMethods: Record<PaymentMethod, string>;
   name: string;
@@ -42,6 +43,7 @@ type OrderForMessage = Pick<
   | "shippingFee"
   | "total"
   | "rewards"
+  | "discount"
   | "shippingMethod"
   | "paymentMethod"
   | "customer"
@@ -74,6 +76,9 @@ export function buildOrderMessage(
   if (order.shippingMethod) {
     const fee = order.shippingFee > 0 ? price(order.shippingFee) : labels.free;
     lines.push(`${labels.delivery} (${order.shippingMethod.name}): ${fee}`);
+  }
+  if (order.discount && order.discount.amount > 0) {
+    lines.push(`${labels.codeDiscount} (${order.discount.code}): −${price(order.discount.amount)}`);
   }
   const discount = order.rewards?.discount ?? 0;
   if (discount > 0) {

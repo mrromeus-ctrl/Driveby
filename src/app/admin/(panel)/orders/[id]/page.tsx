@@ -119,6 +119,12 @@ export default async function OrderDetailPage({ params }: Props) {
                 <dt className="text-ink-2">Delivery{order.shippingMethod ? ` · ${order.shippingMethod.name}` : ""}</dt>
                 <dd className="font-mono">{order.shippingFee > 0 ? formatMoney(order.shippingFee, money, "full") : "Free"}</dd>
               </div>
+              {order.discount && order.discount.amount > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-ink-2">Discount code · {order.discount.code}</dt>
+                  <dd className="font-mono">−{formatMoney(order.discount.amount, money, "full")}</dd>
+                </div>
+              )}
               {order.rewards && order.rewards.discount > 0 && (
                 <div className="flex justify-between">
                   <dt className="text-ink-2">Reward points · {order.rewards.pointsRedeemed} used</dt>

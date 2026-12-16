@@ -150,6 +150,20 @@ describe("checkout", () => {
     expect(chat).toMatchObject({ channel: "whatsapp", status: "prepared", paymentMethod: "whatsapp" });
     expect(chat.events[0].note).toMatch(/preview only/);
   });
+
+  it("takes a discount code off first, then points off what is left of the products", () => {
+    const input = checkoutSchema.parse(valid);
+    const quote = quoteCart(input.lines, [mug], settings, "standard"); // 36 + 6 delivery
+    const order = buildOrder(input, quote, settings, new Date(), {
+      whatsappConfigured: true,
+      discount: { codeId: "c1", code: "SAVE30", amount: 30, productPart: 30 },
+      rewards: { customerId: "u1", redemption: { points: 1000, discount: 10 }, pointsToEarn: 0 },
+    });
+    // Only 6 of the products is left after the code, so points take 6, not 10.
+    expect(order.discount).toEqual({ codeId: "c1", code: "SAVE30", amount: 30 });
+    expect(order.rewards?.discount).toBe(6);
+    expect(order.total).toBe(6);
+  });
 });
 
 describe("order lifecycle", () => {
@@ -210,6 +224,7 @@ describe("WhatsApp messages", () => {
     free: "Free",
     total: "Total",
     pointsDiscount: "Reward points",
+    codeDiscount: "Discount",
     payment: "Payment",
     paymentMethods: { cod: "Cash on delivery", bank_transfer: "Bank transfer", whatsapp: "To arrange in this chat" },
     name: "Name",

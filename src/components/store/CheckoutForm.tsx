@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, Gift, Landmark, Lock } from "lucide-react";
+import { Banknote, Gift, Landmark, Lock, Tag } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,9 +11,10 @@ import { clearCart, useCartLines } from "@/lib/cart/store";
 import { useCartQuote } from "@/lib/cart/useCartQuote";
 import type { CartQuote } from "@/lib/domain/cart";
 import type { CheckoutErrors } from "@/lib/domain/checkout";
+import { discountAmount, productDiscount, type DiscountProblem } from "@/lib/domain/discounts";
 import { bestRedemption, pointsToEarn, type Customer } from "@/lib/domain/rewards";
 import type { CheckoutMethod } from "@/lib/domain/settings";
-import { placeOrderAction } from "@/server/actions/storefront";
+import { checkDiscountAction, placeOrderAction, type DiscountReply } from "@/server/actions/storefront";
 import { CartLines } from "./CartLines";
 import { Receipt, ReceiptLine, ReceiptRule } from "./Receipt";
 import { useStore } from "./StoreProvider";
@@ -44,8 +45,11 @@ export function CheckoutForm({
   formToken,
   accounts = false,
   customer = null,
+  discounts = false,
 }: {
   formToken: string;
+  /** Whether the store has a discount code switched on (shows the code field). */
+  discounts?: boolean;
   /** Whether shoppers can log in here (to earn and use points). */
   accounts?: boolean;
   /** The signed-in shopper, if any. */
@@ -61,6 +65,10 @@ export function CheckoutForm({
     customer ? { ...EMPTY, name: customer.name, email: customer.email } : EMPTY,
   );
   const [usePoints, setUsePoints] = useState(false);
+  const [codeText, setCodeText] = useState("");
+  const [applied, setApplied] = useState<Extract<DiscountReply, { ok: true }> | null>(null);
+  const [codeProblem, setCodeProblem] = useState<DiscountProblem | "rate_limited" | null>(null);
+  const [checkingCode, setCheckingCode] = useState(false);
   const [errors, setErrors] = useState<CheckoutErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -75,10 +83,14 @@ export function CheckoutForm({
 
   const shipping = config.shippingMethods.find((candidate) => candidate.id === shippingId) ?? null;
   const rewards = config.rewards;
+  // The code comes off first (the server works it out again); points then come off what is left.
+  const codeShort = applied && quote && applied.minSubtotal !== null ? applied.minSubtotal - quote.subtotal : 0;
+  const codeAmount = applied && quote && codeShort <= 0 ? discountAmount(applied, quote.subtotal, quote.shipping?.fee ?? 0) : 0;
+  const productsLeft = quote ? Math.max(0, quote.subtotal - productDiscount(applied, codeAmount)) : 0;
   const redemption =
-    customer && quote ? bestRedemption(customer.points, quote.subtotal, rewards) : { points: 0, discount: 0 };
+    customer && quote ? bestRedemption(customer.points, productsLeft, rewards) : { points: 0, discount: 0 };
   const discount = usePoints ? redemption.discount : 0;
-  const earns = customer && quote ? pointsToEarn(quote.subtotal, discount, rewards) : 0;
+  const earns = customer && quote ? pointsToEarn(productsLeft, discount, rewards) : 0;
   const set = (key: keyof Fields) => (event: { target: { value: string } }) => {
     setFields((current) => ({ ...current, [key]: event.target.value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
@@ -103,6 +115,27 @@ export function CheckoutForm({
     return <p className="py-24 text-center text-ink-2">{t.checkout.noMethods}</p>;
   }
 
+  async function applyCode() {
+    const typed = codeText.trim();
+    if (!typed || checkingCode) return;
+    setCheckingCode(true);
+    setCodeProblem(null);
+    try {
+      const reply = await checkDiscountAction(typed, { email: fields.email, phone: fields.phone });
+      if (reply.ok) {
+        setApplied(reply);
+        setCodeText("");
+      } else {
+        setApplied(null);
+        setCodeProblem(reply.problem);
+      }
+    } catch {
+      setCodeProblem("not_found");
+    } finally {
+      setCheckingCode(false);
+    }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
@@ -120,6 +153,7 @@ export function CheckoutForm({
         shippingMethodId: shippingId ?? "",
         lines,
         usePoints: Boolean(customer) && usePoints && redemption.points > 0,
+        discountCode: applied && codeAmount > 0 ? applied.code : "",
         formToken,
         company: String(form.get("company") ?? ""),
       });
@@ -130,6 +164,10 @@ export function CheckoutForm({
       }
       setErrors(result.errors);
       if (result.quote) setServerQuote({ quote: result.quote, over: liveQuote });
+      if (result.message === "discount_invalid") {
+        setApplied(null);
+        setCodeProblem(result.discountProblem ?? "not_found");
+      }
       setNotice(
         result.message === "rate_limited"
           ? t.checkout.rateLimited
@@ -137,6 +175,8 @@ export function CheckoutForm({
             ? t.checkout.cartChanged
             : result.message === "points_changed"
               ? t.account.pointsChanged
+            : result.message === "discount_invalid"
+              ? t.discounts.changed
             : result.message === "failed"
               ? t.checkout.failed
               : null,
@@ -347,13 +387,93 @@ export function CheckoutForm({
               label={shipping ? `${t.cart.shipping} · ${shipping.name}` : t.cart.shipping}
               amount={quote.shipping ? (quote.shipping.fee > 0 ? money(quote.shipping.fee, "full") : t.checkout.free) : "—"}
             />
+            {codeAmount > 0 && applied && (
+              <ReceiptLine label={t.discounts.line(applied.code)} amount={`−${money(codeAmount, "full")}`} />
+            )}
             {discount > 0 && (
               <ReceiptLine label={t.account.discountLine} amount={`−${money(discount, "full")}`} />
             )}
             <ReceiptRule />
-            <ReceiptLine label={t.cart.total} amount={money(Math.max(0, quote.total - discount), "full")} strong />
+            <ReceiptLine
+              label={t.cart.total}
+              amount={money(Math.max(0, quote.total - codeAmount - discount), "full")}
+              strong
+            />
           </div>
         </Receipt>
+
+        {(discounts || applied) && (
+          <div className="mt-4" data-testid="discount">
+            {applied ? (
+              <div className="flex items-start justify-between gap-3 rounded-[var(--radius-control)] border border-line bg-canvas px-3.5 py-3 text-sm">
+                <span>
+                  <span className="flex items-center gap-2 font-semibold">
+                    <Tag size={15} strokeWidth={1.9} />
+                    <span dir="ltr">{applied.code}</span>
+                  </span>
+                  <span className="mt-0.5 block text-ink-2">
+                    {codeShort > 0
+                      ? t.discounts.minimum(money(codeShort, "full"))
+                      : applied.kind === "free_shipping"
+                        ? t.discounts.freeShipping
+                        : t.discounts.applied}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setApplied(null)}
+                  className="text-sm font-semibold underline underline-offset-4 hover:text-ink-2"
+                  data-testid="remove-discount"
+                >
+                  {t.discounts.remove}
+                </button>
+              </div>
+            ) : (
+              <>
+                <label htmlFor="discount-code" className="mb-1.5 block text-sm font-medium">
+                  {t.discounts.label}
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="discount-code"
+                    value={codeText}
+                    onChange={(event) => {
+                      setCodeText(event.target.value);
+                      setCodeProblem(null);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void applyCode();
+                      }
+                    }}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    dir="ltr"
+                    maxLength={40}
+                    aria-invalid={codeProblem ? true : undefined}
+                    aria-describedby={codeProblem ? "discount-code-error" : undefined}
+                    className={`min-w-0 flex-1 rounded-[var(--radius-control)] border bg-paper px-3.5 py-2.5 text-[0.95rem] uppercase outline-none placeholder:normal-case placeholder:text-ink-3 focus:border-ink ${
+                      codeProblem ? "border-danger" : "border-line-strong"
+                    }`}
+                    data-testid="discount-input"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void applyCode()}
+                    disabled={checkingCode || codeText.trim() === ""}
+                    className={buttonClass({ variant: "outline" })}
+                    data-testid="apply-discount"
+                  >
+                    {checkingCode ? t.discounts.applying : t.discounts.apply}
+                  </button>
+                </div>
+                {codeProblem && <FieldError id="discount-code-error" message={t.discounts.problems[codeProblem]} />}
+              </>
+            )}
+          </div>
+        )}
 
         <input type="hidden" name="formToken" value={formToken} />
         <button

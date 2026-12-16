@@ -367,6 +367,25 @@ export const fr: Dictionary = {
       unavailable: "Un problème est survenu de notre côté. Veuillez réessayer.",
     },
   },
+  discounts: {
+    label: "Code promo",
+    apply: "Appliquer",
+    applying: "Vérification…",
+    remove: "Retirer",
+    applied: "Appliqué à votre commande.",
+    freeShipping: "Livraison offerte sur cette commande.",
+    line: (code: string) => `Réduction (${code})`,
+    minimum: (amount: string) => `Ajoutez ${amount} pour utiliser ce code.`,
+    changed: "Votre code promo ne peut plus être utilisé sur cette commande ; il a été retiré. Vérifiez le total et réessayez.",
+    problems: {
+      not_found: "Ce code n’est pas valide.",
+      expired: "Ce code a expiré.",
+      used_up: "Ce code a atteint son nombre maximal d’utilisations.",
+      minimum: "Votre commande n’atteint pas le minimum de ce code.",
+      already_used: "Vous avez déjà utilisé ce code.",
+      rate_limited: "Trop d’essais. Patientez quelques minutes.",
+    },
+  },
   saved: {
     title: "Favoris",
     link: (count: number) => (count > 0 ? `Favoris (${count})` : "Favoris"),
@@ -429,6 +448,7 @@ export const fr: Dictionary = {
     free: "Offerte",
     total: "Total",
     pointsDiscount: "Points de fidélité",
+    codeDiscount: "Réduction",
     payment: "Paiement",
     paymentMethods: {
       cod: "Espèces à la livraison",

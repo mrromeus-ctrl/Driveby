@@ -12,6 +12,7 @@ import {
   type CheckoutErrorCode,
   type CheckoutErrors,
 } from "@/lib/domain/checkout";
+import { customerKeys, type DiscountKind, type DiscountProblem } from "@/lib/domain/discounts";
 import { bestRedemption, pointsToEarn } from "@/lib/domain/rewards";
 import { isWhatsAppConfigured } from "@/lib/domain/settings";
 import { getBackend } from "@/server/backend";
@@ -19,6 +20,7 @@ import { randomToken, sha256 } from "@/server/crypto";
 import { checkFormToken } from "@/server/form-token";
 import { rateLimit } from "@/server/rate-limit";
 import { currentCustomer } from "@/server/customer";
+import { checkDiscount } from "@/server/discounts";
 import { notifyOrderPlaced } from "@/server/emails";
 import { clientAddress, siteOrigin } from "@/server/request";
 import { getStorefront, getStorefrontFresh } from "@/server/storefront";
@@ -63,12 +65,42 @@ export async function searchAction(query: unknown): Promise<SearchHit[]> {
     });
 }
 
+export type DiscountReply =
+  | { ok: true; code: string; kind: DiscountKind; value: number; minSubtotal: number | null }
+  | { ok: false; problem: DiscountProblem | "rate_limited" };
+
+/**
+ * The "Apply" button at checkout: is this code real and usable? The minimum
+ * order is checked in the browser against the live total (and again here
+ * when the order is placed), so the reply carries the code's rule.
+ */
+export async function checkDiscountAction(rawCode: unknown, contact: { email?: unknown; phone?: unknown } = {}): Promise<DiscountReply> {
+  if (!rateLimit(`discount:${await clientAddress()}`, 15, 10 * 60 * 1000).ok) return { ok: false, problem: "rate_limited" };
+  const { settings } = await getStorefront();
+  const customer = await currentCustomer(settings);
+  const keys = customerKeys(customer?.id ?? null, {
+    email: typeof contact.email === "string" ? contact.email.slice(0, 120) : "",
+    phone: typeof contact.phone === "string" ? contact.phone.slice(0, 30) : "",
+  });
+  try {
+    const result = await checkDiscount(rawCode, { subtotal: Number.MAX_SAFE_INTEGER, shippingFee: 0, customerKeys: keys });
+    if (!result.ok) return result;
+    const { code } = result;
+    return { ok: true, code: code.code, kind: code.kind, value: code.value, minSubtotal: code.minSubtotal };
+  } catch (error) {
+    console.error("[checkout] could not check a discount code:", error);
+    return { ok: false, problem: "not_found" };
+  }
+}
+
 export type PlaceOrderResult =
   | { ok: true; orderUrl: string }
   | {
       ok: false;
       errors: CheckoutErrors;
-      message?: "rate_limited" | "failed" | "cart_changed" | "points_changed";
+      message?: "rate_limited" | "failed" | "cart_changed" | "points_changed" | "discount_invalid";
+      /** Why the discount code was refused, with "discount_invalid". */
+      discountProblem?: DiscountProblem;
       quote?: CartQuote;
     };
 
@@ -111,18 +143,37 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
   // balance is the server's, never the browser's; the database checks it
   // again as it takes the points (see the customer_rewards migration).
   const customer = await currentCustomer(settings);
+
+  // A discount code comes off first; the database checks its limits again
+  // as it saves the order (see the discount_codes migration).
+  let discount = null;
+  if (input.discountCode.trim() !== "") {
+    const check = await checkDiscount(input.discountCode, {
+      subtotal: quote.subtotal,
+      shippingFee: quote.shipping?.fee ?? 0,
+      customerKeys: customerKeys(customer?.id ?? null, { email: input.email, phone: input.phone }),
+    }).catch((error) => {
+      console.error("[checkout] could not check a discount code:", error);
+      return { ok: false as const, problem: "not_found" as const };
+    });
+    if (!check.ok) return { ok: false, errors: {}, message: "discount_invalid", discountProblem: check.problem, quote };
+    discount = { codeId: check.code.id, code: check.code.code, amount: check.amount, productPart: check.productPart };
+  }
+  const productsLeft = Math.max(0, quote.subtotal - (discount?.productPart ?? 0));
+
   const rules = settings.rewards;
   const redemption =
-    customer && input.usePoints ? bestRedemption(customer.points, quote.subtotal, rules) : { points: 0, discount: 0 };
+    customer && input.usePoints ? bestRedemption(customer.points, productsLeft, rules) : { points: 0, discount: 0 };
   const order = buildOrder(input, quote, settings, new Date(), {
     whatsappConfigured: isWhatsAppConfigured(settings),
     rewards: customer
       ? {
           customerId: customer.id,
           redemption,
-          pointsToEarn: pointsToEarn(quote.subtotal, redemption.discount, rules),
+          pointsToEarn: pointsToEarn(productsLeft, redemption.discount, rules),
         }
       : null,
+    discount,
   });
 
   const token = randomToken();
@@ -144,6 +195,18 @@ export async function placeOrderAction(raw: Record<string, unknown>): Promise<Pl
   } catch (error) {
     if (error instanceof Error && /not enough points/i.test(error.message)) {
       return { ok: false, errors: {}, message: "points_changed" };
+    }
+    if (error instanceof Error && /discount code/i.test(error.message)) {
+      const problem: DiscountProblem = /expired/.test(error.message)
+        ? "expired"
+        : /used up/.test(error.message)
+          ? "used_up"
+          : /minimum/.test(error.message)
+            ? "minimum"
+            : /already used/.test(error.message)
+              ? "already_used"
+              : "not_found";
+      return { ok: false, errors: {}, message: "discount_invalid", discountProblem: problem };
     }
     console.error("[checkout] order could not be saved:", error);
     return { ok: false, errors: {}, message: "failed" };

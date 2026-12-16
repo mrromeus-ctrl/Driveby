@@ -5,6 +5,7 @@ import { ORDER_STATUSES } from "@/lib/domain/orders";
 import type { Customer, RewardEvent } from "@/lib/domain/rewards";
 import { parseSettings } from "@/lib/domain/settings";
 import { MAX_SAVED, parseSavedIds } from "@/lib/domain/wishlist";
+import { CODE_PATTERN, type DiscountCode } from "@/lib/domain/discounts";
 import type { Grouping, OrderStatus, Product } from "@/lib/domain/types";
 import { supabaseConfig, type SupabaseConfig } from "@/server/env";
 import {
@@ -133,6 +134,55 @@ function publicApi(config: SupabaseConfig): PublicApi {
       if (error) fail(error, "Updating the order");
       return Boolean(data);
     },
+
+    discounts: {
+      async find(code) {
+        if (!CODE_PATTERN.test(code)) return null;
+        const { data, error } = await serviceClient(config).from("discount_codes").select(DISCOUNT_COLUMNS).eq("code", code).maybeSingle();
+        if (error) fail(error, "Checking the discount code");
+        return data ? toDiscount(data) : null;
+      },
+      async usedBy(codeId, keys) {
+        if (keys.length === 0) return false;
+        const { count, error } = await serviceClient(config)
+          .from("discount_redemptions")
+          .select("order_id", { count: "exact", head: true })
+          .eq("code_id", codeId)
+          .overlaps("customer_keys", keys);
+        if (error) fail(error, "Checking the discount code");
+        return (count ?? 0) > 0;
+      },
+      async anyActive() {
+        const { count, error } = await serviceClient(config)
+          .from("discount_codes")
+          .select("id", { count: "exact", head: true })
+          .eq("active", true)
+          .or(`expires_at.is.null,expires_at.gt."${new Date().toISOString()}"`);
+        if (error) {
+          console.error("[checkout] could not check for discount codes:", error.message);
+          return false;
+        }
+        return (count ?? 0) > 0;
+      },
+    },
+  };
+}
+
+const DISCOUNT_COLUMNS = "id, code, kind, value, min_subtotal, expires_at, max_uses, once_per_customer, uses, active, created_at";
+
+function toDiscount(row: Record<string, unknown>): DiscountCode {
+  return {
+    id: String(row.id),
+    code: String(row.code),
+    kind: row.kind as DiscountCode["kind"],
+    value: Number(row.value ?? 0),
+    minSubtotal: row.min_subtotal === null || row.min_subtotal === undefined ? null : Number(row.min_subtotal),
+    expiresAt: typeof row.expires_at === "string" ? row.expires_at : null,
+    maxUses: row.max_uses === null || row.max_uses === undefined ? null : Number(row.max_uses),
+    oncePerCustomer: Boolean(row.once_per_customer),
+    uses: Number(row.uses ?? 0),
+    active: Boolean(row.active),
+    createdAt: String(row.created_at),
   };
 }
 
@@ -414,6 +464,36 @@ function adminApi(config: SupabaseConfig, client: SupabaseClient, user: AdminUse
         customers: (data ?? []).map((row) => ({ ...toCustomer(row), createdAt: String(row.created_at) })),
         total: count ?? 0,
       };
+    },
+
+    async listDiscounts() {
+      const { data, error } = await client.from("discount_codes").select(DISCOUNT_COLUMNS).order("created_at", { ascending: false });
+      if (error) fail(error, "Loading discount codes");
+      return (data ?? []).map(toDiscount);
+    },
+
+    async saveDiscount(id, input) {
+      const row = {
+        code: input.code,
+        kind: input.kind,
+        value: input.value,
+        min_subtotal: input.minSubtotal,
+        expires_at: input.expiresAt,
+        max_uses: input.maxUses,
+        once_per_customer: input.oncePerCustomer,
+        active: input.active,
+      };
+      const query = id
+        ? client.from("discount_codes").update(row).eq("id", id).select(DISCOUNT_COLUMNS).single()
+        : client.from("discount_codes").insert(row).select(DISCOUNT_COLUMNS).single();
+      const { data, error } = await query;
+      if (error) fail(error, "Saving the discount code");
+      return toDiscount(data);
+    },
+
+    async deleteDiscount(id) {
+      const { error } = await client.from("discount_codes").delete().eq("id", id);
+      if (error) fail(error, "Deleting the discount code");
     },
 
     async wishlistCounts() {

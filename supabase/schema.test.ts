@@ -508,3 +508,81 @@ describe("wishlist", () => {
     expect(left.rows[0].n).toBe(1);
   });
 });
+
+describe("discount codes", () => {
+  async function createCode(fields: string, values: unknown[]): Promise<string> {
+    const result = await as("authenticated", ADMIN, (tx) =>
+      tx.query<{ id: string }>(`insert into public.discount_codes ${fields} returning id`, values),
+    );
+    return result.rows[0].id;
+  }
+
+  async function orderWith(codeId: string, customer: Record<string, string>, subtotal = 60, status = "received") {
+    return as("service_role", null, (tx) =>
+      tx.query<{ id: string; discount_code: string }>(
+        `insert into public.orders (channel, status, payment_method, currency, items, subtotal, total, customer, access_token_hash,
+                                    discount_code_id, discount_amount)
+         values ('web', $1, 'cod', 'USD', '[{}]'::jsonb, $2, $2, $3::jsonb, 'h', $4, 5) returning id, discount_code`,
+        [status, subtotal, JSON.stringify(customer), codeId],
+      ),
+    );
+  }
+
+  const uses = async (id: string) =>
+    (await db.query<{ uses: number }>("select uses from public.discount_codes where id = $1", [id])).rows[0].uses;
+
+  it("is invisible to shoppers and signed-in non-admins", async () => {
+    await createCode("(code, kind, value) values ('SECRET10', 'percent', 10)", []);
+    expect(await failure(as("anon", null, (tx) => tx.query("select * from public.discount_codes")))).toMatch(/permission denied/);
+    const stranger = await as("authenticated", SHOPPER, (tx) => tx.query("select * from public.discount_codes"));
+    expect(stranger.rows).toHaveLength(0);
+    expect(
+      await failure(as("authenticated", SHOPPER, (tx) => tx.query("insert into public.discount_codes (code, kind, value) values ('MINE', 'percent', 100)"))),
+    ).toMatch(/row-level security/);
+    expect(await failure(as("anon", null, (tx) => tx.query("select * from public.discount_redemptions")))).toMatch(/permission denied/);
+  });
+
+  it("refuses badly formed codes", async () => {
+    expect(await failure(createCode("(code, kind, value) values ('lower', 'percent', 10)", []))).toMatch(/check/);
+    expect(await failure(createCode("(code, kind, value) values ('TOOMUCH', 'percent', 150)", []))).toMatch(/check/);
+    expect(await failure(createCode("(code, kind, value) values ('ZERO', 'amount', 0)", []))).toMatch(/check/);
+  });
+
+  it("counts uses, stops at the limit, and gives a use back on cancel", async () => {
+    const id = await createCode("(code, kind, value, max_uses) values ('TWICE', 'amount', 5, 2)", []);
+    const first = await orderWith(id, { name: "A", email: "a@x.example" });
+    expect(first.rows[0].discount_code).toBe("TWICE");
+    await orderWith(id, { name: "B", email: "b@x.example" });
+    expect(await uses(id)).toBe(2);
+    expect(await failure(orderWith(id, { name: "C" }))).toMatch(/used up/);
+    await as("authenticated", ADMIN, (tx) =>
+      tx.query("select public.admin_transition_order($1, 'received', 'cancelled', 0, '')", [first.rows[0].id]),
+    );
+    expect(await uses(id)).toBe(1);
+    await orderWith(id, { name: "C" });
+    expect(await uses(id)).toBe(2);
+  });
+
+  it("enforces expiry, minimum order, active and once per customer", async () => {
+    const expired = await createCode("(code, kind, value, expires_at) values ('OLD', 'percent', 10, now() - interval '1 day')", []);
+    expect(await failure(orderWith(expired, { name: "A" }))).toMatch(/expired/);
+    const minimum = await createCode("(code, kind, value, min_subtotal) values ('BIG50', 'amount', 5, 50)", []);
+    expect(await failure(orderWith(minimum, { name: "A" }, 40))).toMatch(/minimum/);
+    const off = await createCode("(code, kind, value, active) values ('PAUSED', 'free_shipping', 0, false)", []);
+    expect(await failure(orderWith(off, { name: "A" }))).toMatch(/not valid/);
+    const once = await createCode("(code, kind, value, once_per_customer) values ('ONCE', 'percent', 20, true)", []);
+    await orderWith(once, { name: "A", email: "Same@X.example", phone: "+44 7700 900123" });
+    expect(await failure(orderWith(once, { name: "A", email: "same@x.example" }))).toMatch(/already used/);
+    expect(await failure(orderWith(once, { name: "A", phone: "44-7700-900123" }))).toMatch(/already used/);
+    await orderWith(once, { name: "D", email: "d@x.example" });
+    expect(await uses(once)).toBe(2);
+  });
+
+  it("returns the use when an unsent handoff is deleted", async () => {
+    const id = await createCode("(code, kind, value) values ('HANDOFF', 'percent', 10)", []);
+    const order = await orderWith(id, { name: "A" }, 60, "prepared");
+    expect(await uses(id)).toBe(1);
+    await as("authenticated", ADMIN, (tx) => tx.query("delete from public.orders where id = $1", [order.rows[0].id]));
+    expect(await uses(id)).toBe(0);
+  });
+});

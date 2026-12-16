@@ -59,6 +59,7 @@ export function sampleOrders(catalog: CatalogData, settings: StoreSettings, now:
       method: spec.method,
       shippingMethodId: shipping?.id ?? "",
       usePoints: false,
+      discountCode: "",
       name: spec.name,
       phone,
       email: `${spec.name.split(" ")[0].toLowerCase()}@example.com`,

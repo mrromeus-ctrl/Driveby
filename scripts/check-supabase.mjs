@@ -89,6 +89,7 @@ await check("shoppers can't read customer accounts or points", async () => {
   return customers === true && events === true ? true : "customer data is readable without signing in";
 });
 await check("shoppers can't read saved products", () => refused(shopper.from("wishlist_items").select("product_id").limit(1)));
+await check("shoppers can't read discount codes", () => refused(shopper.from("discount_codes").select("code").limit(1)));
 await check("shoppers can't hand out reward points", () =>
   refused(shopper.rpc("create_customer", { p_user_id: "00000000-0000-0000-0000-000000000000", p_email: "x", p_name: "x", p_bonus: 1 })),
 );
@@ -136,6 +137,13 @@ if (created.error) {
       const { data, error } = await stranger.from("wishlist_items").select("user_id");
       if (error) return error.message;
       return data.every((row) => row.user_id === created.data.user.id) ? true : "other customers' saved products are visible";
+    });
+    await check("signed-in non-admins can't see or make discount codes", async () => {
+      const { data, error } = await stranger.from("discount_codes").select("code");
+      if (error) return error.message;
+      if (data.length > 0) return "discount codes are visible to customers";
+      const insert = await refused(stranger.from("discount_codes").insert({ code: "CHECK100", kind: "percent", value: 100 }).select());
+      return insert === true ? true : "a customer could create a discount code";
     });
     await check("signed-in non-admins are not admins", async () => {
       const { data, error } = await stranger.rpc("is_admin");
